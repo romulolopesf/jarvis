@@ -15,7 +15,7 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 <button id="cfg">Configurações</button>
 <div id="orb"></div>
 <button id="listen">Escuta contínua</button>
-<div id="status"></div><div style="color:#475569;font-size:12px">versão 6</div>
+<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 7</div>
 <section id="panel">
 <label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
 <label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
@@ -68,9 +68,15 @@ function responder(texto){
  if(/que horas|hora/.test(t)){const d=new Date();falar(saudacao()+'São '+d.getHours()+' horas e '+d.getMinutes()+' minutos, senhor.');return}
  if(/que dia|data de hoje|hoje é/.test(t)){falar(saudacao()+'Hoje é '+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+', senhor.');return}
  if(/onde estou|previs|tempo|clima/.test(t)){falar('Essa função foi retirada, senhor.');return}
- const n=numeroFalado(t);
+ status('Ouvi: '+texto);
+ const toks=(t.match(/\d+/g)||[]).map(Number);
+ const cands=new Set();
+ if(toks.length){cands.add(toks.join(''));cands.add(String(toks.reduce((a,b)=>a+b,0)));
+  if(toks.length>1)cands.add(String(toks[0])+String(toks.slice(1).reduce((a,b)=>a+b,0)).padStart(3,'0'));}
+ const n0=numeroFalado(t); if(n0)cands.add(n0);
+ const n=[...cands][0]||'';
  if(!n)return;
- const item=dados.find(x=>x.numero===n)||dados.find(x=>x.numero.endsWith(n));
+ const item=dados.find(x=>cands.has(x.numero))||dados.find(x=>[...cands].some(c=>x.numero.endsWith(c)));
  if(!item){falar(saudacao()+'Não achei o número '+n.split('').join(' ')+', senhor.');return}
  const partes=[item.cliente,item.endereco,item.bairro,item.cidade,item.referencia].filter(Boolean);
  falar(saudacao()+partes.join(', ')+'.');
