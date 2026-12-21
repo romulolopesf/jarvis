@@ -32,7 +32,7 @@ function status(t){$('status').textContent=t}
 function vozMasculina(){const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('pt'));return vs.find(v=>/male|mascul|daniel|ricardo|felipe|antonio|joão|joao/i.test(v.name))||vs[0]}
 function falar(t){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const v=vozMasculina();if(v)u.voice=v;u.rate=.98;speechSynthesis.speak(u)}
 function saudacao(){const h=new Date().getHours();const p=h<12?'manhã':h<18?'tarde':'noite';if(ultimaSaudacao===p)return '';ultimaSaudacao=p;return (h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+', senhor. '}
-function normalizar(x){return{numero:String(x.numero||x.numeroATM||x.atm||x.cofre||'').replace(/\D/g,''),tipo:x.tipo||'',banco:x.banco||'',cliente:x.cliente||x.nome||'',endereco:x.endereco||'',bairro:x.bairro||'',cidade:x.cidade||'',referencia:x.referencia||x.pontoReferencia||''}}
+function normalizar(x){const y={};Object.keys(x).forEach(k=>{y[k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()]=x[k]});return{numero:String(y.numero||y.numeroatm||y.atm||y.cofre||'').replace(/\D/g,''),tipo:y.tipo||'',banco:y.banco||'',cliente:y.cliente||y.nome||'',endereco:y.endereco||'',bairro:y.bairro||'',cidade:y.cidade||'',referencia:y.referencia||y.pontoreferencia||y['ponto de referencia']||''}}
 async function sincronizar(){
  const url=$('url').value.trim(),pin=$('pin').value.trim();
  localStorage.setItem('jarvisUrl',url);localStorage.setItem('jarvisPin',pin);
