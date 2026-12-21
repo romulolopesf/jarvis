@@ -15,7 +15,7 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 <button id="cfg">Configurações</button>
 <div id="orb"></div>
 <button id="listen">Escuta contínua</button>
-<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 7</div>
+<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 8</div>
 <section id="panel">
 <label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
 <label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
@@ -30,7 +30,11 @@ $('pin').value=localStorage.getItem('jarvisPin')||'';
 $('cfg').onclick=()=>$('panel').classList.toggle('open');
 function status(t){$('status').textContent=t}
 function vozMasculina(){const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('pt'));return vs.find(v=>/male|mascul|daniel|ricardo|felipe|antonio|joão|joao/i.test(v.name))||vs[0]}
-function falar(t){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const v=vozMasculina();if(v)u.voice=v;u.rate=.98;speechSynthesis.speak(u)}
+let falando=false;
+function falar(t){speechSynthesis.cancel();falando=true;if(rec){try{rec.stop()}catch(e){}}
+ const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const v=vozMasculina();if(v)u.voice=v;u.rate=.98;
+ u.onend=u.onerror=()=>{falando=false;if(ouvindo&&rec)setTimeout(()=>{try{rec.start()}catch(e){}},300)};
+ speechSynthesis.speak(u)}
 function saudacao(){const h=new Date().getHours();const p=h<12?'manhã':h<18?'tarde':'noite';if(ultimaSaudacao===p)return '';ultimaSaudacao=p;return (h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+', senhor. '}
 function normalizar(x){const y={};Object.keys(x).forEach(k=>{y[k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()]=x[k]});return{numero:String(y.numero||y.numeroatm||y.atm||y.cofre||'').replace(/\D/g,''),tipo:y.tipo||'',banco:y.banco||'',cliente:y.cliente||y.nome||'',endereco:y.endereco||'',bairro:y.bairro||'',cidade:y.cidade||'',referencia:y.referencia||y.pontoreferencia||y['ponto de referencia']||''}}
 async function sincronizar(){
@@ -85,8 +89,8 @@ function iniciar(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){status('Este navegador não tem reconhecimento de voz. Use o Chrome.');return}
  rec=new SR();rec.lang='pt-BR';rec.continuous=true;rec.interimResults=false;
- rec.onresult=e=>{const r=e.results[e.results.length-1];if(r.isFinal)responder(r[0].transcript)};
- rec.onend=()=>{if(ouvindo)setTimeout(()=>{try{rec.start()}catch(e){}},400)};
+ rec.onresult=e=>{if(falando)return;const r=e.results[e.results.length-1];if(r.isFinal&&!/não achei|estou ouvindo|bom dia|boa tarde|boa noite/i.test(r[0].transcript))responder(r[0].transcript)};
+ rec.onend=()=>{if(ouvindo&&!falando)setTimeout(()=>{try{rec.start()}catch(e){}},400)};
  rec.onerror=e=>{if(e.error==='not-allowed')status('Permita o microfone para o Jarvis ouvir.')};
  try{rec.start()}catch(e){}
 }
