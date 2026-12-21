@@ -40,18 +40,12 @@ async function sincronizar(){
  status('Sincronizando com a planilha...');
  try{
   const sep=url.includes('?')?'&':'?';
-  let lista=[];
-  for(const acao of ['listar','lista','todos','buscar','atms','registros','']){
-   try{
-    const r=await fetch(url+sep+(acao?'acao='+acao+'&':'')+'pin='+encodeURIComponent(pin));
-    const j=await r.json();
-    const achou=Array.isArray(j)?j:(j.dados||j.atms||j.items||j.registros||j.resultado||[]);
-    if(Array.isArray(achou)&&achou.length){lista=achou;break}
-   }catch(e){}
-  }
+  const r=await fetch(url+sep+'acao=listar&pin='+encodeURIComponent(pin));
+  const j=await r.json();
+  const lista=Array.isArray(j)?j:(j.dados||j.atms||j.items||j.registros||[]);
   dados=lista.map(normalizar).filter(x=>x.numero);
   localStorage.setItem('jarvisDados',JSON.stringify(dados));
-  status(dados.length+' cadastros sincronizados.');
+  status(dados.length?dados.length+' cadastros sincronizados.':'Resposta da planilha: '+String(window._resp||'vazia').slice(0,220));
   falar('Planilha sincronizada, senhor. '+dados.length+' cadastros.');
  }catch(e){status('Não consegui sincronizar. Confira link e PIN.')}
 }
