@@ -15,7 +15,7 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 <button id="cfg">Configurações</button>
 <div id="orb"></div>
 <button id="listen">Escuta contínua</button>
-<div id="status"></div>
+<div id="status"></div><div style="color:#475569;font-size:12px">versão 6</div>
 <section id="panel">
 <label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
 <label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
@@ -34,20 +34,20 @@ function falar(t){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(
 function saudacao(){const h=new Date().getHours();const p=h<12?'manhã':h<18?'tarde':'noite';if(ultimaSaudacao===p)return '';ultimaSaudacao=p;return (h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+', senhor. '}
 function normalizar(x){const y={};Object.keys(x).forEach(k=>{y[k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()]=x[k]});return{numero:String(y.numero||y.numeroatm||y.atm||y.cofre||'').replace(/\D/g,''),tipo:y.tipo||'',banco:y.banco||'',cliente:y.cliente||y.nome||'',endereco:y.endereco||'',bairro:y.bairro||'',cidade:y.cidade||'',referencia:y.referencia||y.pontoreferencia||y['ponto de referencia']||''}}
 async function sincronizar(){
- const url=$('url').value.trim(),pin=$('pin').value.trim();
+ const url=$('url').value.trim().split('?')[0],pin=$('pin').value.trim();
  localStorage.setItem('jarvisUrl',url);localStorage.setItem('jarvisPin',pin);
  if(!url){status('Cole o link do Apps Script nas configurações.');return}
  status('Sincronizando com a planilha...');
  try{
-  const sep=url.includes('?')?'&':'?';
-  const r=await fetch(url+sep+'acao=listar&pin='+encodeURIComponent(pin));
-  const j=await r.json();
-  const lista=Array.isArray(j)?j:(j.dados||j.atms||j.items||j.registros||[]);
+  const r=await fetch(url+'?acao=listar&pin='+encodeURIComponent(pin));
+  const txt=await r.text(); window._resp=txt;
+  const j=JSON.parse(txt);
+  const lista=Array.isArray(j)?j:(j.itens||j.dados||j.atms||j.items||j.registros||[]);
   dados=lista.map(normalizar).filter(x=>x.numero);
   localStorage.setItem('jarvisDados',JSON.stringify(dados));
   status(dados.length?dados.length+' cadastros sincronizados.':'Resposta da planilha: '+String(window._resp||'vazia').slice(0,220));
   falar('Planilha sincronizada, senhor. '+dados.length+' cadastros.');
- }catch(e){status('Não consegui sincronizar. Confira link e PIN.')}
+ }catch(e){status('Erro ao chamar a planilha: '+e.message)}
 }
 $('save').onclick=sincronizar;
 const palavras={zero:0,um:1,uma:1,dois:2,duas:2,tres:3,três:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,quatorze:14,catorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90,cem:100,cento:100,duzentos:200,trezentos:300,quatrocentos:400,quinhentos:500,seiscentos:600,setecentos:700,oitocentos:800,novecentos:900};
