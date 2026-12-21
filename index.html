@@ -40,9 +40,15 @@ async function sincronizar(){
  status('Sincronizando com a planilha...');
  try{
   const sep=url.includes('?')?'&':'?';
-  const r=await fetch(url+sep+'acao=listar&pin='+encodeURIComponent(pin));
-  const j=await r.json();
-  const lista=Array.isArray(j)?j:(j.dados||j.atms||j.items||j.registros||[]);
+  let lista=[];
+  for(const acao of ['listar','lista','todos','buscar','atms','registros','']){
+   try{
+    const r=await fetch(url+sep+(acao?'acao='+acao+'&':'')+'pin='+encodeURIComponent(pin));
+    const j=await r.json();
+    const achou=Array.isArray(j)?j:(j.dados||j.atms||j.items||j.registros||j.resultado||[]);
+    if(Array.isArray(achou)&&achou.length){lista=achou;break}
+   }catch(e){}
+  }
   dados=lista.map(normalizar).filter(x=>x.numero);
   localStorage.setItem('jarvisDados',JSON.stringify(dados));
   status(dados.length+' cadastros sincronizados.');
