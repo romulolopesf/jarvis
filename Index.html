@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#020617"><title>Jarvis Carro Forte</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#020617;color:#e2e8f0;font-family:system-ui,sans-serif;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px}
+#orb{width:190px;height:190px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#bae6fd,#0284c7 45%,#082f49 75%);box-shadow:0 0 60px #0284c7;transition:.3s}
+#orb.on{transform:scale(1.06);box-shadow:0 0 95px #38bdf8}
+#orb.cadastro{background:radial-gradient(circle at 35% 35%,#bfdbfe,#1877f2 45%,#0a2a5e 75%);box-shadow:0 0 95px #1877f2}
+button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight:700;background:#0284c7;color:white}
+#cfg{position:fixed;top:14px;right:14px;padding:10px 16px;font-size:14px;background:#1e293b}
+#panel{display:none;width:min(480px,100%);background:#0f172a;border:1px solid #1e293b;border-radius:16px;padding:18px}
+#panel.open{display:block}label{display:block;margin:12px 0 5px}input{width:100%;padding:13px;border-radius:10px;border:1px solid #334155;background:#020617;color:white;font-size:16px}
+#status{font-size:15px;color:#94a3b8;text-align:center;min-height:20px;max-width:480px}
+</style></head><body>
+<button id="cfg">Configurações</button>
+<div id="orb"></div>
+<button id="listen">Escuta contínua</button>
+<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 9</div>
+<section id="panel">
+<label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
+<label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
+<p><button id="save">Salvar e sincronizar</button></p>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+let dados=JSON.parse(localStorage.getItem('jarvisDados')||'[]');
+let ouvindo=false,rec=null,ultimaSaudacao='',falando=false;
+let cadastro=null; // {item:{}, passo:0, passos:[]}
+$('url').value=localStorage.getItem('jarvisUrl')||'';
+$('pin').value=localStorage.getItem('jarvisPin')||'';
+$('cfg').onclick=()=>$('panel').classList.toggle('open');
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+function status(t){$('status').textContent=t}
+function vozMasculina(){const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('pt'));return vs.find(v=>/male|mascul|daniel|ricardo|felipe|antonio|joão|joao/i.test(v.name))||vs[0]}
+function falar(t){speechSynthesis.cancel();falando=true;if(rec){try{rec.stop()}catch(e){}}
+ const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const v=vozMasculina();if(v)u.voice=v;u.rate=.98;
+ u.onend=u.onerror=()=>{falando=false;if(ouvindo&&rec)setTimeout(()=>{try{rec.start()}catch(e){}},300)};
+ speechSynthesis.speak(u)}
+function saudacao(){const h=new Date().getHours();const p=h<12?'manhã':h<18?'tarde':'noite';if(ultimaSaudacao===p)return '';ultimaSaudacao=p;return (h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+', senhor. '}
+function normalizar(x){const y={};Object.keys(x).forEach(k=>{y[k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()]=x[k]});return{numero:String(y.numero||y.numeroatm||y.atm||y.cofre||'').replace(/\D/g,''),tipo:y.tipo||'',banco:y.banco||'',cliente:y.cliente||y.nome||'',endereco:y.endereco||'',bairro:y.bairro||'',cidade:y.cidade||'',referencia:y.referencia||y.pontoreferencia||y['ponto de referencia']||'',tipoBolsa:y.tipobolsa||'',corBolsa:y.corbolsa||''}}
+async function sincronizar(){
+ const url=$('url').value.trim().split('?')[0],pin=$('pin').value.trim();
+ localStorage.setItem('jarvisUrl',url);localStorage.setItem('jarvisPin',pin);
+ if(!url){status('Cole o link do Apps Script nas configurações.');return}
+ status('Sincronizando com a planilha...');
+ try{
+  const r=await fetch(url+'?acao=listar&pin='+encodeURIComponent(pin));
+  const txt=await r.text(); window._resp=txt;
+  const j=JSON.parse(txt);
+  const lista=Array.isArray(j)?j:(j.itens||j.dados||j.atms||j.items||j.registros||[]);
+  dados=lista.map(normalizar).filter(x=>x.numero);
+  localStorage.setItem('jarvisDados',JSON.stringify(dados));
+  status(dados.length?dados.length+' cadastros sincronizados.':'Resposta da planilha: '+String(window._resp||'vazia').slice(0,220));
+  falar('Planilha sincronizada, senhor. '+dados.length+' cadastros.');
+ }catch(e){status('Erro ao chamar a planilha: '+e.message)}
+}
+$('save').onclick=sincronizar;
+const palavras={zero:0,um:1,uma:1,dois:2,duas:2,tres:3,três:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,quatorze:14,catorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90,cem:100,cento:100,duzentos:200,trezentos:300,quatrocentos:400,quinhentos:500,seiscentos:600,setecentos:700,oitocentos:800,novecentos:900};
+function numeroFalado(texto){
+ const digitos=texto.replace(/\D/g,'');
+ if(digitos.length>=3)return digitos;
+ let total=0,atual=0,achou=false;
+ texto.toLowerCase().replace(/[^a-záéíóúâêôãõç ]/g,' ').split(/\s+/).forEach(p=>{
+  if(p==='e')return;
+  if(p==='mil'){atual=(atual||1)*1000;achou=true;return}
+  if(palavras[p]!==undefined){atual+=palavras[p];achou=true}
+ });
+ total+=atual;
+ return achou?String(total):'';
+}
+function candidatos(texto){
+ const t=texto.toLowerCase(),toks=(t.match(/\d+/g)||[]).map(Number),c=new Set();
+ if(toks.length){c.add(toks.join(''));c.add(String(toks.reduce((a,b)=>a+b,0)));
+  if(toks.length>1)c.add(String(toks[0])+String(toks.slice(1).reduce((a,b)=>a+b,0)).padStart(3,'0'));}
+ const n0=numeroFalado(t);if(n0)c.add(n0);
+ return c;
+}
+const unid=['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove'];
+const dez=['','','vinte','trinta','quarenta','cinquenta','sessenta','setenta','oitenta','noventa'];
+const cen=['','cento','duzentos','trezentos','quatrocentos','quinhentos','seiscentos','setecentos','oitocentos','novecentos'];
+function ate999(n){if(n===100)return 'cem';let p=[];if(n>=100)p.push(cen[Math.floor(n/100)]);n%=100;if(n>=20){p.push(dez[Math.floor(n/10)]);if(n%10)p.push(unid[n%10])}else if(n>0)p.push(unid[n]);return p.join(' e ')||'zero'}
+function numeroEmBlocos(num){const s=String(num);if(s.length<=3)return ate999(+s);const a=s.slice(0,s.length-3),b=s.slice(-3);return ate999(+a)+' '+ate999(+b)}
+// ---------- CADASTRO POR VOZ ----------
+function passosCadastro(tipo){
+ const p=[
+  {campo:'Cliente',pergunta:'Qual é o cliente, senhor?'},
+  {campo:'Endereco',pergunta:'Qual é o endereço, rua e número?'},
+  {campo:'Bairro',pergunta:'Qual é o bairro?'},
+  {campo:'Cidade',pergunta:'Qual é a cidade? Se for Campos, fala Campos. Pra pular, fala pula.'},
+  {campo:'PontoReferencia',pergunta:'Qual é o ponto de referência? Pra pular, fala pula.'}
+ ];
+ if(tipo==='Cofre'){
+  p.push({campo:'TipoBolsa',pergunta:'A bolsa é saco transparente ou bolsa de pano?'});
+  p.push({campo:'CorBolsa',pergunta:'Qual é a cor da bolsa? Cinza, verde, azul, vinho, vermelha ou transparente.'});
+ }
+ return p;
+}
+function iniciarCadastro(texto){
+ const t=texto.toLowerCase();
+ const tipo=/cofre/.test(t)?'Cofre':'ATM';
+ const banco=/ita[uú]/.test(t)?'Itaú':(tipo==='ATM'?'Tecban':'');
+ const cands=candidatos(texto);
+ const numero=[...cands].find(c=>c.length>=4)||[...cands][0]||'';
+ if(!numero){falar('Qual é o número que o senhor quer cadastrar? Fala de novo, por exemplo: cadastrar Tecban, cinquenta quinhentos e cinco.');return}
+ const existe=dados.find(x=>x.numero===numero);
+ if(existe){status('Número '+numero+' já cadastrado: '+existe.cliente);falar('Senhor, o número '+numeroEmBlocos(numero)+' já está cadastrado, é '+existe.cliente+', '+existe.bairro+'. Não vou duplicar.');return}
+ cadastro={item:{Tipo:tipo,Numero:numero,Banco:banco,Cliente:'',Segmento:'',Endereco:'',Bairro:'',Cidade:'',PontoReferencia:'',TipoBolsa:'',CorBolsa:'',Latitude:'',Longitude:''},passo:0,passos:passosCadastro(tipo),confirmando:false};
+ $('orb').classList.add('cadastro');
+ status('Cadastrando '+(tipo==='Cofre'?'cofre ':'Tecban ')+numero);
+ falar('Cadastrando '+(tipo==='Cofre'?'cofre':'Tecban')+' '+numeroEmBlocos(numero)+', senhor. '+cadastro.passos[0].pergunta+' Pra cancelar, fala cancela.');
+}
+function encerrarCadastro(msg){cadastro=null;$('orb').classList.remove('cadastro');if(msg)falar(msg)}
+async function salvarCadastro(){
+ const url=($('url').value.trim().split('?')[0]),pin=$('pin').value.trim(),item=cadastro.item;
+ if(!url){encerrarCadastro('Senhor, falta o link do Apps Script nas configurações. Cadastro cancelado.');return}
+ status('Salvando na planilha...');
+ try{
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'cadastrar',pin:pin,item:item})});
+  const j=JSON.parse(await r.text());
+  if(j.ok){
+   dados.push(normalizar(item));localStorage.setItem('jarvisDados',JSON.stringify(dados));
+   status('Cadastrado: '+item.Numero+' - '+item.Cliente+' ('+dados.length+' cadastros)');
+   encerrarCadastro('Pronto, senhor. '+(item.Tipo==='Cofre'?'Cofre':'Tecban')+' '+numeroEmBlocos(item.Numero)+', '+item.Cliente+', cadastrado e salvo na planilha.');
+  }else{
+   encerrarCadastro('Não consegui salvar, senhor. A planilha respondeu: '+(j.erro||'erro desconhecido')+'.');
+  }
+ }catch(e){encerrarCadastro('Erro ao falar com a planilha, senhor. Confere a internet e tenta de novo.')}
+}
+function responderCadastro(texto){
+ const t=texto.toLowerCase().trim();
+ if(/cancela|cancelar|para com isso|desiste/.test(t)){encerrarCadastro('Cadastro cancelado, senhor.');status('Cadastro cancelado.');return}
+ if(cadastro.confirmando){
+  if(/^(sim|isso|confirma|confirmo|pode|salva|grava|correto|certo)/.test(t)){salvarCadastro();return}
+  if(/^(n[aã]o|errado|volta)/.test(t)){cadastro.confirmando=false;cadastro.passo=0;falar('Sem problema, senhor. Vamos de novo. '+cadastro.passos[0].pergunta);return}
+  falar('Fala sim pra salvar, ou não pra refazer, senhor.');return;
+ }
+ const passo=cadastro.passos[cadastro.passo];
+ let valor=texto.trim();
+ if(/^(pula|pular|sem|nenhum|n[aã]o tem)$/i.test(t))valor='';
+ if(passo.campo==='Cidade'&&/^campos/i.test(t))valor='Campos dos Goytacazes';
+ if(passo.campo==='TipoBolsa')valor=/transparente|saco/.test(t)?'Saco Transparente':'Bolsa de Pano';
+ if(passo.campo==='CorBolsa'){const cor=['cinza','verde','azul','vinho','vermelha','transparente'].find(c=>t.includes(c));valor=cor?cor[0].toUpperCase()+cor.slice(1):valor}
+ cadastro.item[passo.campo]=valor;
+ cadastro.passo++;
+ if(cadastro.passo<cadastro.passos.length){
+  status('Cadastrando '+cadastro.item.Numero+': '+(valor||'pulado'));
+  falar((valor?valor+'. ':'')+cadastro.passos[cadastro.passo].pergunta);
+ }else{
+  cadastro.confirmando=true;const i=cadastro.item;
+  const resumo=[i.Cliente,i.Endereco,i.Bairro,i.Cidade,i.PontoReferencia,i.TipoBolsa,i.CorBolsa].filter(Boolean).join(', ');
+  status('Confirmar cadastro '+i.Numero+': '+resumo);
+  falar('Confere, senhor: '+(i.Tipo==='Cofre'?'cofre':'Tecban')+' '+numeroEmBlocos(i.Numero)+', '+resumo+'. Fala sim pra salvar, ou não pra refazer.');
+ }
+}
+// ---------- CONSULTA ----------
+function responder(texto){
+ if(cadastro){responderCadastro(texto);return}
+ const t=texto.toLowerCase();
+ if(/cadastr/.test(t)){iniciarCadastro(texto);return}
+ if(/que horas|hora/.test(t)){const d=new Date();falar(saudacao()+'São '+d.getHours()+' horas e '+d.getMinutes()+' minutos, senhor.');return}
+ if(/que dia|data de hoje|hoje é/.test(t)){falar(saudacao()+'Hoje é '+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+', senhor.');return}
+ if(/onde estou|previs|tempo|clima/.test(t)){falar('Essa função foi retirada, senhor.');return}
+ status('Ouvi: '+texto);
+ const cands=candidatos(texto);
+ const n=[...cands][0]||'';
+ if(!n)return;
+ const item=dados.find(x=>cands.has(x.numero))||dados.find(x=>[...cands].some(c=>x.numero.endsWith(c)));
+ if(!item){falar(saudacao()+'Não achei o número '+numeroEmBlocos(n)+', senhor. Pra cadastrar, fala: cadastrar Tecban '+numeroEmBlocos(n)+'.');return}
+ const partes=[item.cliente,item.endereco,item.bairro,item.cidade,item.referencia].filter(Boolean);
+ falar(saudacao()+partes.join(', ')+'.');
+}
+function iniciar(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){status('Este navegador não tem reconhecimento de voz. Use o Chrome.');return}
+ rec=new SR();rec.lang='pt-BR';rec.continuous=true;rec.interimResults=false;
+ rec.onresult=e=>{if(falando)return;const r=e.results[e.results.length-1];if(r.isFinal&&!/não achei|estou ouvindo|bom dia|boa tarde|boa noite/i.test(r[0].transcript))responder(r[0].transcript)};
+ rec.onend=()=>{if(ouvindo&&!falando)setTimeout(()=>{try{rec.start()}catch(e){}},400)};
+ rec.onerror=e=>{if(e.error==='not-allowed')status('Permita o microfone para o Jarvis ouvir.')};
+ try{rec.start()}catch(e){}
+}
+$('listen').onclick=()=>{
+ ouvindo=!ouvindo;
+ $('orb').classList.toggle('on',ouvindo);
+ $('listen').textContent=ouvindo?'Parar escuta':'Escuta contínua';
+ if(ouvindo){falar(saudacao()+'Estou ouvindo, senhor.');iniciar()}
+ else{if(cadastro)encerrarCadastro('');if(rec)rec.stop()}
+};
+if(dados.length)status(dados.length+' cadastros na memória.');
+speechSynthesis.getVoices();
+</script></body></html>
