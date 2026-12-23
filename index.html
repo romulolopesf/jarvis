@@ -155,13 +155,31 @@ function responderCadastro(texto){
  }
 }
 // ---------- CONSULTA ----------
+ async function previsaoTempo(t){
+ try{
+  const u='https://api.open-meteo.com/v1/forecast?latitude=-21.7545&longitude=-41.3244&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSao_Paulo&forecast_days=1';
+  const j=await (await fetch(u)).json();
+  const atual=Math.round(j.current.temperature_2m);
+  const max=Math.round(j.daily.temperature_2m_max[0]);
+  const min=Math.round(j.daily.temperature_2m_min[0]);
+  const chuva=j.daily.precipitation_probability_max[0];
+  const vento=Math.round(j.current.wind_speed_10m);
+  const cod=j.current.weather_code;
+  const ceu=cod===0?'céu limpo':cod<=3?'parcialmente nublado':cod<=48?'neblina':cod<=67?'chuva':cod<=82?'pancadas de chuva':cod>=95?'tempestade':'nublado';
+  if(/vai chover/.test(t)){
+   falar(saudacao()+(chuva>=50?'Sim, senhor. Chance de chuva de '+chuva+' por cento hoje.':'Provavelmente não, senhor. Chance de chuva de só '+chuva+' por cento hoje.'));
+   return;
+  }
+  falar(saudacao()+'Em Campos dos Goytacazes, '+ceu+', '+atual+' graus agora. Hoje mínima de '+min+', máxima de '+max+', chance de chuva de '+chuva+' por cento e vento de '+vento+' quilômetros por hora, senhor.');
+ }catch(e){falar('Não consegui pegar a previsão agora, senhor. Confira a internet.')}
+}
 function responder(texto){
  if(cadastro){responderCadastro(texto);return}
  const t=texto.toLowerCase();
  if(/cadastr/.test(t)){iniciarCadastro(texto);return}
  if(/que horas|hora/.test(t)){const d=new Date();falar(saudacao()+'São '+d.getHours()+' horas e '+d.getMinutes()+' minutos, senhor.');return}
  if(/que dia|data de hoje|hoje é/.test(t)){falar(saudacao()+'Hoje é '+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+', senhor.');return}
- if(/onde estou|previs|tempo|clima/.test(t)){falar('Essa função foi retirada, senhor.');return}
+ if(/previs|como está o tempo|como ta o tempo|vai chover|clima/.test(t)){previsaoTempo(t);return}
  status('Ouvi: '+texto);
  const cands=candidatos(texto);
  const n=[...cands][0]||'';
