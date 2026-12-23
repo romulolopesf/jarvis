@@ -74,10 +74,12 @@ function candidatos(texto){
  const t=texto.toLowerCase(),toks=(t.match(/\d+/g)||[]).map(Number),c=new Set();
  if(toks.length){c.add(toks.join(''));c.add(String(toks.reduce((a,b)=>a+b,0)));
   if(toks.length>1)c.add(String(toks[0])+String(toks.slice(1).reduce((a,b)=>a+b,0)).padStart(3,'0'));}
- if(/quantos|quantas/.test(t)&&/cofre|tecban|atm|cadastro/.test(t)){
+if(/quantos|quantas/.test(t)&&/cofre|tecban|atm|cadastro/.test(t)){
  const cofres=dados.filter(x=>/cofre/i.test(x.tipo||'')).length;
  const tecbans=dados.length-cofres;
- falar('São '+tecbans+' Tecban e '+cofres+' cofres. Total de '+dados.length+' cadastros.');
+ if(/cofre/.test(t)&&!/tecban|atm/.test(t))falar('São '+cofres+' cofres cadastrados.');
+ else if(/tecban|atm/.test(t)&&!/cofre/.test(t))falar('São '+tecbans+' Tecban cadastradas.');
+ else falar('São '+dados.length+' cadastros no total.');
  return;
 }
  const n0=numeroFalado(t);if(n0)c.add(n0);
