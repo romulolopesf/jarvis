@@ -34,7 +34,7 @@ $('cfg').onclick=()=>$('panel').classList.toggle('open');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 function status(t){$('status').textContent=t}
 function vozMasculina(){const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('pt'));return vs.find(v=>/male|mascul|daniel|ricardo|felipe|antonio|joão|joao/i.test(v.name))||vs[0]}
-function falar(t){speechSynthesis.cancel();falando=true;if(rec){try{rec.stop()}catch(e){}}
+function falar(t){t=t.replace(/, senhor/g,'');speechSynthesis.cancel();falando=true;if(rec){try{rec.stop()}catch(e){}}
  const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const v=vozMasculina();if(v)u.voice=v;u.rate=.98;
  u.onend=u.onerror=()=>{falando=false;if(ouvindo&&rec)setTimeout(()=>{try{rec.start()}catch(e){}},300)};
  speechSynthesis.speak(u)}
