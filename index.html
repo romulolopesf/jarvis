@@ -17,7 +17,7 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 <button id="cfg">Configurações</button>
 <div id="orb"></div>
 <button id="listen">Escuta contínua</button>
-<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 9</div>
+<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 12</div>
 <section id="panel">
 <label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
 <label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
@@ -34,12 +34,12 @@ $('cfg').onclick=()=>$('panel').classList.toggle('open');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 function status(t){$('status').textContent=t}
 function vozMasculina(){const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('pt'));return vs.find(v=>/male|mascul|daniel|ricardo|felipe|antonio|joão|joao/i.test(v.name))||vs[0]}
-function falar(t){t=t.replace(/, senhor/g,'');speechSynthesis.cancel();falando=true;if(rec){try{rec.stop()}catch(e){}}
+function falar(t){speechSynthesis.cancel();falando=true;if(rec){try{rec.stop()}catch(e){}}
  const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const v=vozMasculina();if(v)u.voice=v;u.rate=.98;
  u.onend=u.onerror=()=>{falando=false;if(ouvindo&&rec)setTimeout(()=>{try{rec.start()}catch(e){}},300)};
  speechSynthesis.speak(u)}
 function saudacao(){const h=new Date().getHours();const p=h<12?'manhã':h<18?'tarde':'noite';if(ultimaSaudacao===p)return '';ultimaSaudacao=p;return (h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+', senhor. '}
-function normalizar(x){const y={};Object.keys(x).forEach(k=>{y[k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()]=x[k]});return{numero:String(y.numero||y.numeroatm||y.atm||y.cofre||'').replace(/\D/g,''),tipo:y.tipo||'',banco:y.banco||'',cliente:y.cliente||y.nome||'',endereco:y.endereco||'',bairro:y.bairro||'',cidade:y.cidade||'',referencia:y.referencia||y.pontoreferencia||y['ponto de referencia']||'',tipoBolsa:y.tipobolsa||'',corBolsa:y.corbolsa||''}}
+function normalizar(x){const y={};Object.keys(x).forEach(k=>{y[k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()]=x[k]});return{numero:String(y.numero||y.numeroatm||y.atm||y.cofre||'').replace(/\D/g,''),tipo:y.tipo||'',banco:y.banco||'',cliente:y.cliente||y.nome||'',endereco:y.endereco||'',bairro:y.bairro||'',cidade:y.cidade||'',referencia:y.referencia||y.pontoreferencia||y['ponto de referencia']||'',tipoBolsa:y.tipobolsa||'',corBolsa:y.corbolsa||'',fechaduraKaba:y.fechadurakaba||y.kaba||''}}
 async function sincronizar(){
  const url=$('url').value.trim().split('?')[0],pin=$('pin').value.trim();
  localStorage.setItem('jarvisUrl',url);localStorage.setItem('jarvisPin',pin);
@@ -74,14 +74,6 @@ function candidatos(texto){
  const t=texto.toLowerCase(),toks=(t.match(/\d+/g)||[]).map(Number),c=new Set();
  if(toks.length){c.add(toks.join(''));c.add(String(toks.reduce((a,b)=>a+b,0)));
   if(toks.length>1)c.add(String(toks[0])+String(toks.slice(1).reduce((a,b)=>a+b,0)).padStart(3,'0'));}
-if(/quantos|quantas/.test(t)&&/cofre|tecban|atm|cadastro/.test(t)){
- const cofres=dados.filter(x=>/cofre/i.test(x.tipo||'')).length;
- const tecbans=dados.length-cofres;
- if(/cofre/.test(t)&&!/tecban|atm/.test(t))falar('São '+cofres+' cofres cadastrados.');
- else if(/tecban|atm/.test(t)&&!/cofre/.test(t))falar('São '+tecbans+' Tecban cadastradas.');
- else falar('São '+dados.length+' cadastros no total.');
- return;
-}
  const n0=numeroFalado(t);if(n0)c.add(n0);
  return c;
 }
@@ -99,9 +91,12 @@ function passosCadastro(tipo){
   {campo:'Cidade',pergunta:'Qual é a cidade? Se for Campos, fala Campos. Pra pular, fala pula.'},
   {campo:'PontoReferencia',pergunta:'Qual é o ponto de referência? Pra pular, fala pula.'}
  ];
+ if(tipo==='ATM'){
+  p.push({campo:'FechaduraKaba',pergunta:'Tem fechadura Kaba? Fala sim, não, ou pula se ainda não sabe.'});
+ }
  if(tipo==='Cofre'){
   p.push({campo:'TipoBolsa',pergunta:'A bolsa é saco transparente ou bolsa de pano?'});
-  p.push({campo:'CorBolsa',pergunta:'Qual é a cor da bolsa? Cinza, verde, azul, vinho, vermelha ou transparente.'});
+  p.push({campo:'CorBolsa',pergunta:'Qual é a cor da bolsa de pano? Cinza, verde, azul, vinho ou vermelha.'});
  }
  return p;
 }
@@ -114,7 +109,7 @@ function iniciarCadastro(texto){
  if(!numero){falar('Qual é o número que o senhor quer cadastrar? Fala de novo, por exemplo: cadastrar Tecban, cinquenta quinhentos e cinco.');return}
  const existe=dados.find(x=>x.numero===numero);
  if(existe){status('Número '+numero+' já cadastrado: '+existe.cliente);falar('Senhor, o número '+numeroEmBlocos(numero)+' já está cadastrado, é '+existe.cliente+', '+existe.bairro+'. Não vou duplicar.');return}
- cadastro={item:{Tipo:tipo,Numero:numero,Banco:banco,Cliente:'',Segmento:'',Endereco:'',Bairro:'',Cidade:'',PontoReferencia:'',TipoBolsa:'',CorBolsa:'',Latitude:'',Longitude:''},passo:0,passos:passosCadastro(tipo),confirmando:false};
+ cadastro={item:{Tipo:tipo,Numero:numero,Banco:banco,Cliente:'',Segmento:'',Endereco:'',Bairro:'',Cidade:'',PontoReferencia:'',TipoBolsa:'',CorBolsa:'',Latitude:'',Longitude:'',FechaduraKaba:''},passo:0,passos:passosCadastro(tipo),confirmando:false};
  $('orb').classList.add('cadastro');
  status('Cadastrando '+(tipo==='Cofre'?'cofre ':'Tecban ')+numero);
  falar('Cadastrando '+(tipo==='Cofre'?'cofre':'Tecban')+' '+numeroEmBlocos(numero)+', senhor. '+cadastro.passos[0].pergunta+' Pra cancelar, fala cancela.');
@@ -149,53 +144,54 @@ function responderCadastro(texto){
  if(/^(pula|pular|sem|nenhum|n[aã]o tem)$/i.test(t))valor='';
  if(passo.campo==='Cidade'&&/^campos/i.test(t))valor='Campos dos Goytacazes';
  if(passo.campo==='TipoBolsa')valor=/transparente|saco/.test(t)?'Saco Transparente':'Bolsa de Pano';
+ if(passo.campo==='FechaduraKaba')valor=/^(sim|tem|positivo)/.test(t)?'Sim':(/^(n[aã]o|nao)/.test(t)?'Não':'');
  if(passo.campo==='CorBolsa'){const cor=['cinza','verde','azul','vinho','vermelha','transparente'].find(c=>t.includes(c));valor=cor?cor[0].toUpperCase()+cor.slice(1):valor}
  cadastro.item[passo.campo]=valor;
  cadastro.passo++;
+ if(passo.campo==='TipoBolsa'&&valor==='Saco Transparente'){cadastro.item.CorBolsa='Transparente';cadastro.passo++}
  if(cadastro.passo<cadastro.passos.length){
   status('Cadastrando '+cadastro.item.Numero+': '+(valor||'pulado'));
   falar((valor?valor+'. ':'')+cadastro.passos[cadastro.passo].pergunta);
  }else{
   cadastro.confirmando=true;const i=cadastro.item;
-  const resumo=[i.Cliente,i.Endereco,i.Bairro,i.Cidade,i.PontoReferencia,i.TipoBolsa,i.CorBolsa].filter(Boolean).join(', ');
+  const resumo=[i.Cliente,i.Endereco,i.Bairro,i.Cidade,i.PontoReferencia,i.TipoBolsa,i.TipoBolsa==='Saco Transparente'?'':i.CorBolsa,i.FechaduraKaba?'fechadura Kaba: '+i.FechaduraKaba:''].filter(Boolean).join(', ');
   status('Confirmar cadastro '+i.Numero+': '+resumo);
   falar('Confere, senhor: '+(i.Tipo==='Cofre'?'cofre':'Tecban')+' '+numeroEmBlocos(i.Numero)+', '+resumo+'. Fala sim pra salvar, ou não pra refazer.');
  }
 }
-// ---------- CONSULTA ----------
- async function previsaoTempo(t){
+
+async function atualizarKaba(item,valor){
+ const url=($('url').value.trim().split('?')[0]),pin=$('pin').value.trim();
+ if(!url){falar('Falta o link do Apps Script nas configurações, senhor.');return}
+ status('Gravando Kaba do '+item.numero+'...');
  try{
-  const u='https://api.open-meteo.com/v1/forecast?latitude=-21.7545&longitude=-41.3244&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSao_Paulo&forecast_days=1';
-  const j=await (await fetch(u)).json();
-  const atual=Math.round(j.current.temperature_2m);
-  const max=Math.round(j.daily.temperature_2m_max[0]);
-  const min=Math.round(j.daily.temperature_2m_min[0]);
-  const chuva=j.daily.precipitation_probability_max[0];
-  const vento=Math.round(j.current.wind_speed_10m);
-  const cod=j.current.weather_code;
-  const ceu=cod===0?'céu limpo':cod<=3?'parcialmente nublado':cod<=48?'neblina':cod<=67?'chuva':cod<=82?'pancadas de chuva':cod>=95?'tempestade':'nublado';
-  if(/vai chover/.test(t)){
-   falar(saudacao()+(chuva>=50?'Sim, senhor. Chance de chuva de '+chuva+' por cento hoje.':'Provavelmente não, senhor. Chance de chuva de só '+chuva+' por cento hoje.'));
-   return;
-  }
-  falar(saudacao()+'Em Campos dos Goytacazes, '+ceu+', '+atual+' graus agora. Hoje mínima de '+min+', máxima de '+max+', chance de chuva de '+chuva+' por cento e vento de '+vento+' quilômetros por hora, senhor.');
- }catch(e){falar('Não consegui pegar a previsão agora, senhor. Confira a internet.')}
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'atualizar',pin:pin,numero:item.numero,campo:'FechaduraKaba',valor:valor})});
+  const j=JSON.parse(await r.text());
+  if(j.ok){item.fechaduraKaba=valor;localStorage.setItem('jarvisDados',JSON.stringify(dados));
+   falar('Anotado, senhor. '+item.cliente+', '+item.bairro+': '+(valor==='Sim'?'tem fechadura Kaba.':'não tem fechadura Kaba.'));
+  }else falar('Não consegui gravar, senhor. A planilha respondeu: '+(j.erro||'erro desconhecido')+'.');
+ }catch(e){falar('Erro ao falar com a planilha, senhor. Confere a internet e tenta de novo.')}
 }
+// ---------- CONSULTA ----------
 function responder(texto){
  if(cadastro){responderCadastro(texto);return}
  const t=texto.toLowerCase();
  if(/cadastr/.test(t)){iniciarCadastro(texto);return}
  if(/que horas|hora/.test(t)){const d=new Date();falar(saudacao()+'São '+d.getHours()+' horas e '+d.getMinutes()+' minutos, senhor.');return}
  if(/que dia|data de hoje|hoje é/.test(t)){falar(saudacao()+'Hoje é '+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+', senhor.');return}
- if(/previs|como está o tempo|como ta o tempo|vai chover|clima/.test(t)){previsaoTempo(t);return}
+ if(/onde estou|previs|tempo|clima/.test(t)){falar('Essa função foi retirada, senhor.');return}
  status('Ouvi: '+texto);
  const cands=candidatos(texto);
  const n=[...cands][0]||'';
  if(!n)return;
  const item=dados.find(x=>cands.has(x.numero))||dados.find(x=>[...cands].some(c=>x.numero.endsWith(c)));
+ if(item&&/(anota|marca|registra|grava)/.test(t)&&/(kaba|caba)/.test(t)){atualizarKaba(item,/n[aã]o tem|sem (kaba|caba)/.test(t)?'Não':'Sim');return}
  if(!item){falar(saudacao()+'Não achei o número '+numeroEmBlocos(n)+', senhor. Pra cadastrar, fala: cadastrar Tecban '+numeroEmBlocos(n)+'.');return}
+ const kaba=String(item.fechaduraKaba||'').toLowerCase();
+ const fraseKaba=item.tipo==='Cofre'?'':(kaba==='sim'?'Tem fechadura Kaba.':(kaba==='não'||kaba==='nao'?'Não tem fechadura Kaba.':'Ainda não está cadastrado se tem fechadura Kaba.'));
+ if(/kaba|caba/.test(t)){falar(saudacao()+item.cliente+', '+item.bairro+'. '+(fraseKaba||'Isso é cofre, não Tecban.'));return}
  const partes=[item.cliente,item.endereco,item.bairro,item.cidade,item.referencia].filter(Boolean);
- falar(saudacao()+partes.join(', ')+'.');
+ falar(saudacao()+partes.join(', ')+'. '+fraseKaba);
 }
 function iniciar(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
