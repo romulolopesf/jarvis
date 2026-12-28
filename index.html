@@ -17,7 +17,7 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 <button id="cfg">Configurações</button>
 <div id="orb"></div>
 <button id="listen">Escuta contínua</button>
-<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 16</div>
+<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 18</div>
 <section id="panel">
 <label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
 <label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
@@ -70,12 +70,41 @@ function numeroFalado(texto){
  total+=atual;
  return achou?String(total):'';
 }
+function numeroEmBlocosFalado(texto){
+ const toks=texto.toLowerCase().replace(/[^a-záéíóúâêôãõç ]/g,' ').split(/\s+/).filter(p=>p&&p!=='e');
+ const blocos=[];let atual=0,tem=false,ultimo=Infinity;
+ for(const p of toks){
+  if(p==='mil'){atual=(atual||1)*1000;tem=true;ultimo=1000;continue}
+  const v=palavras[p];if(v===undefined)continue;
+  // comecou um bloco novo: ex. cinquenta e seis | quatrocentos...
+  if(tem&&atual>0&&atual<1000&&v>=100){blocos.push(atual);atual=0;ultimo=Infinity}
+  else if(tem&&v>=10&&ultimo<10&&atual>=10){blocos.push(atual);atual=0;ultimo=Infinity}
+  atual+=v;tem=true;ultimo=v;
+ }
+ if(tem)blocos.push(atual);
+ if(!blocos.length)return '';
+ if(blocos.length===1)return String(blocos[0]);
+ return blocos.map((b,i)=>i===0?String(b):String(b).padStart(3,'0')).join('');
+}
 function candidatos(texto){
  const t=texto.toLowerCase(),toks=(t.match(/\d+/g)||[]).map(Number),c=new Set();
  if(toks.length){c.add(toks.join(''));c.add(String(toks.reduce((a,b)=>a+b,0)));
   if(toks.length>1)c.add(String(toks[0])+String(toks.slice(1).reduce((a,b)=>a+b,0)).padStart(3,'0'));}
+ const nb=numeroEmBlocosFalado(t);if(nb)c.add(nb);
  const n0=numeroFalado(t);if(n0)c.add(n0);
  return c;
+}
+function semAcento(x){return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
+function distancia(a,b){const m=a.length,n=b.length;if(Math.abs(m-n)>3)return 99;let ant=Array.from({length:n+1},(_,j)=>j);
+ for(let i=1;i<=m;i++){let cur=[i];for(let j=1;j<=n;j++)cur[j]=Math.min(ant[j]+1,cur[j-1]+1,ant[j-1]+(a[i-1]===b[j-1]?0:1));ant=cur}
+ return ant[n]}
+function corrigirBairro(valor){
+ let v=valor.replace(/^bairro\s+/i,'').trim();
+ const conhecidos=[...new Set(dados.map(x=>x.bairro).filter(Boolean))];
+ const nv=semAcento(v);let melhor=null,md=99;
+ conhecidos.forEach(b=>{const d=distancia(nv,semAcento(b));if(d<md){md=d;melhor=b}});
+ if(melhor&&(md===0||(md<=2&&nv.length>=5)))return melhor;
+ return v.replace(/\b\w/g,c=>c.toUpperCase());
 }
 const unid=['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove'];
 const dez=['','','vinte','trinta','quarenta','cinquenta','sessenta','setenta','oitenta','noventa'];
@@ -96,7 +125,7 @@ function passosCadastro(tipo){
  }
  if(tipo==='Cofre'){
   p.push({campo:'TipoBolsa',pergunta:'A bolsa é saco transparente ou bolsa de pano?'});
-  p.push({campo:'CorBolsa',pergunta:'Qual é a cor da bolsa de pano? Cinza, verde, azul, vinho ou vermelha.'});
+  p.push({campo:'CorBolsa',pergunta:'Qual é a cor? Cinza, verde, azul, vinho ou vermelha.'});
  }
  return p;
 }
@@ -142,6 +171,7 @@ function responderCadastro(texto){
  const passo=cadastro.passos[cadastro.passo];
  let valor=texto.trim();
  if(/^(pula|pular|sem|nenhum|n[aã]o tem)$/i.test(t))valor='';
+ if(passo.campo==='Bairro')valor=corrigirBairro(valor);
  if(passo.campo==='Cidade'&&/^campos/i.test(t))valor='Campos dos Goytacazes';
  if(passo.campo==='TipoBolsa')valor=/transparente|saco/.test(t)?'Saco Transparente':'Bolsa de Pano';
  if(passo.campo==='FechaduraKaba')valor=/^(sim|tem|positivo)/.test(t)?'Sim':(/^(n[aã]o|nao)/.test(t)?'Não':'');
@@ -151,10 +181,12 @@ function responderCadastro(texto){
  if(passo.campo==='TipoBolsa'&&valor==='Saco Transparente'){cadastro.item.CorBolsa='Transparente';cadastro.passo++}
  if(cadastro.passo<cadastro.passos.length){
   status('Cadastrando '+cadastro.item.Numero+': '+(valor||'pulado'));
-  falar((valor?valor+'. ':'')+cadastro.passos[cadastro.passo].pergunta);
+  const eco=(passo.campo==='TipoBolsa'||passo.campo==='CorBolsa')?'':(valor?valor+'. ':'');
+  falar(eco+cadastro.passos[cadastro.passo].pergunta);
  }else{
   cadastro.confirmando=true;const i=cadastro.item;
-  const resumo=[i.Cliente,i.Endereco,i.Bairro,i.Cidade,i.PontoReferencia,i.TipoBolsa,i.TipoBolsa==='Saco Transparente'?'':i.CorBolsa,i.FechaduraKaba?'fechadura Kaba: '+i.FechaduraKaba:''].filter(Boolean).join(', ');
+  const bolsa=i.TipoBolsa==='Saco Transparente'?'saco transparente':(i.TipoBolsa?'bolsa '+(i.CorBolsa||'').toLowerCase():'');
+  const resumo=[i.Cliente,i.Endereco,i.Bairro,i.Cidade,i.PontoReferencia,bolsa,i.FechaduraKaba?'fechadura Kaba: '+i.FechaduraKaba:''].filter(Boolean).join(', ');
   status('Confirmar cadastro '+i.Numero+': '+resumo);
   falar('Confere, senhor: '+(i.Tipo==='Cofre'?'cofre':'Tecban')+' '+numeroEmBlocos(i.Numero)+', '+resumo+'. Fala sim pra salvar, ou não pra refazer.');
  }
@@ -214,14 +246,20 @@ function responder(texto){
  const fraseKaba=item.tipo==='Cofre'?'':(kaba==='sim'?'Tem fechadura Kaba.':(kaba==='não'||kaba==='nao'?'Não tem fechadura Kaba.':'Ainda não está cadastrado se tem fechadura Kaba.'));
  if(/kaba|caba/.test(t)){falar(saudacao()+item.cliente+', '+item.bairro+'. '+(fraseKaba||'Isso é cofre, não Tecban.'));return}
  const partes=[item.cliente,item.endereco,item.bairro,item.cidade,item.referencia].filter(Boolean);
- const bolsa=item.tipo==='Cofre'&&item.tipoBolsa?(' Bolsa: '+item.tipoBolsa+(item.corBolsa&&item.tipoBolsa!=='Saco Transparente'?', '+item.corBolsa:'')+'.'):'';
+ const bolsa=item.tipo==='Cofre'&&item.tipoBolsa?(' '+(item.tipoBolsa==='Saco Transparente'?'Saco transparente':'Bolsa '+(item.corBolsa||'').toLowerCase())+'.'):'';
  falar(saudacao()+partes.join(', ')+'.'+bolsa+' '+fraseKaba);
 }
 function iniciar(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){status('Este navegador não tem reconhecimento de voz. Use o Chrome.');return}
- rec=new SR();rec.lang='pt-BR';rec.continuous=true;rec.interimResults=false;
- rec.onresult=e=>{if(falando)return;const r=e.results[e.results.length-1];if(r.isFinal&&!/não achei|estou ouvindo|bom dia|boa tarde|boa noite/i.test(r[0].transcript))responder(r[0].transcript)};
+ rec=new SR();rec.lang='pt-BR';rec.continuous=true;rec.interimResults=false;rec.maxAlternatives=5;
+ rec.onresult=e=>{if(falando)return;const r=e.results[e.results.length-1];if(!r.isFinal)return;
+  const alts=[];for(let i=0;i<r.length;i++)alts.push(r[i].transcript);
+  let escolhida=alts[0];
+  for(const a of alts){const c=candidatos(a);
+   if(dados.some(x=>c.has(x.numero))||/quantos|previs|clima|cadastr|que horas|que dia|kaba|caba/i.test(a)){escolhida=a;break}
+   if(cadastro&&cadastro.passos[cadastro.passo]&&cadastro.passos[cadastro.passo].campo==='Bairro'&&dados.some(x=>x.bairro&&semAcento(x.bairro)===semAcento(a.replace(/^bairro\s+/i,'')))){escolhida=a;break}}
+  if(!/não achei|estou ouvindo|bom dia|boa tarde|boa noite/i.test(escolhida))responder(escolhida)};
  rec.onend=()=>{if(ouvindo&&!falando)setTimeout(()=>{try{rec.start()}catch(e){}},400)};
  rec.onerror=e=>{if(e.error==='not-allowed')status('Permita o microfone para o Jarvis ouvir.')};
  try{rec.start()}catch(e){}
