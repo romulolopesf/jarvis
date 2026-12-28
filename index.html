@@ -17,7 +17,7 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 <button id="cfg">Configurações</button>
 <div id="orb"></div>
 <button id="listen">Escuta contínua</button>
-<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 19</div>
+<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 21</div>
 <section id="panel">
 <label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
 <label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
@@ -33,9 +33,15 @@ $('pin').value=localStorage.getItem('jarvisPin')||'';
 $('cfg').onclick=()=>$('panel').classList.toggle('open');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 function status(t){$('status').textContent=t}
-function vozMasculina(){const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('pt'));return vs.find(v=>/male|mascul|daniel|ricardo|felipe|antonio|joão|joao/i.test(v.name))||vs[0]}
+function vozMasculina(){
+ const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().replace('_','-').startsWith('pt'));
+ const homem=/daniel|ricardo|felipe|ant[oô]nio|jo[aã]o|jorge|paulo|carlos|fernando|male|mascul/i;
+ const mulher=/maria|francisca|luciana|fernanda|camila|vit[oó]ria|female|feminin|google portugu[eê]s/i;
+ return vs.find(v=>homem.test(v.name))||vs.find(v=>!mulher.test(v.name))||vs[0];
+}
+if('onvoiceschanged' in speechSynthesis)speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices();
 function falar(t){speechSynthesis.cancel();falando=true;if(rec){try{rec.stop()}catch(e){}}
- const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const v=vozMasculina();if(v)u.voice=v;u.rate=.98;
+ const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const v=vozMasculina();if(v)u.voice=v;u.rate=.88;u.pitch=.85;
  u.onend=u.onerror=()=>{falando=false;if(ouvindo&&rec)setTimeout(()=>{try{rec.start()}catch(e){}},300)};
  speechSynthesis.speak(u)}
 function saudacao(){const h=new Date().getHours();const p=h<12?'manhã':h<18?'tarde':'noite';if(ultimaSaudacao===p)return '';ultimaSaudacao=p;return (h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+', senhor. '}
@@ -105,6 +111,8 @@ function corrigirBairro(valor){
  const nv=semAcento(v);let melhor=null,md=99;
  conhecidos.forEach(b=>{const d=distancia(nv,semAcento(b));if(d<md){md=d;melhor=b}});
  if(melhor&&(md===0||(md<=2&&nv.length>=5)))return melhor;
+ const termina=conhecidos.filter(b=>semAcento(b).endsWith(' '+nv));
+ if(termina.length===1)return termina[0];
  return v.replace(/\b\w/g,c=>c.toUpperCase());
 }
 const unid=['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove'];
@@ -240,7 +248,8 @@ function responder(texto){
  if(/previs|clima|como (está|ta) o tempo|vai chover|temperatura/.test(t)){previsao();return}
  status('Ouvi: '+texto);
  const cands=candidatos(texto);
- const n=[...cands][0]||'';
+ const lista=[...cands];
+ const n=lista.find(c=>c.length===5)||lista[0]||'';
  if(!n)return;
  const item=dados.find(x=>cands.has(x.numero))||dados.find(x=>[...cands].some(c=>x.numero.endsWith(c)));
  if(item&&/(anota|marca|registra|grava)/.test(t)&&/(kaba|caba)/.test(t)){atualizarKaba(item,/n[aã]o tem|sem (kaba|caba)/.test(t)?'Não':'Sim');return}
