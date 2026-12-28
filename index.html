@@ -17,7 +17,7 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 <button id="cfg">Configurações</button>
 <div id="orb"></div>
 <button id="listen">Escuta contínua</button>
-<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 15</div>
+<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 16</div>
 <section id="panel">
 <label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
 <label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
@@ -191,6 +191,14 @@ async function previsao(){
 function responder(texto){
  if(cadastro){responderCadastro(texto);return}
  const t=texto.toLowerCase();
+ if(/quantos|quantas|total de/.test(t)&&/tecban|tecbam|atm|cofre|cadastr/.test(t)){
+  const cofres=dados.filter(x=>/cofre/i.test(x.tipo||'')).length;
+  const tecbans=dados.length-cofres;
+  if(/cofre/.test(t)&&!/tecban|tecbam|atm/.test(t))falar(saudacao()+'São '+cofres+' cofres cadastrados, senhor.');
+  else if(/tecban|tecbam|atm/.test(t)&&!/cofre/.test(t))falar(saudacao()+'São '+tecbans+' Tecbans cadastrados, senhor.');
+  else falar(saudacao()+'São '+dados.length+' cadastros no total, senhor. '+tecbans+' Tecbans e '+cofres+' cofres.');
+  status(dados.length+' cadastros: '+tecbans+' Tecbans, '+cofres+' cofres');
+  return}
  if(/cadastr/.test(t)){iniciarCadastro(texto);return}
  if(/que horas|hora/.test(t)){const d=new Date();falar(saudacao()+'São '+d.getHours()+' horas e '+d.getMinutes()+' minutos, senhor.');return}
  if(/que dia|data de hoje|hoje é/.test(t)){falar(saudacao()+'Hoje é '+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+', senhor.');return}
