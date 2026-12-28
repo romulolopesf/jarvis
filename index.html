@@ -17,7 +17,7 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 <button id="cfg">Configurações</button>
 <div id="orb"></div>
 <button id="listen">Escuta contínua</button>
-<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 13</div>
+<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 14</div>
 <section id="panel">
 <label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
 <label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
@@ -172,6 +172,21 @@ async function atualizarKaba(item,valor){
   }else falar('Não consegui gravar, senhor. A planilha respondeu: '+(j.erro||'erro desconhecido')+'.');
  }catch(e){falar('Erro ao falar com a planilha, senhor. Confere a internet e tenta de novo.')}
 }
+
+async function previsao(){
+ status('Consultando a previsão de Campos dos Goytacazes...');
+ try{
+  const url='https://api.open-meteo.com/v1/forecast?latitude=-21.7545&longitude=-41.3244&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSao_Paulo&forecast_days=1';
+  const j=await (await fetch(url)).json();
+  const cod=j.current.weather_code;
+  const desc=cod===0?'céu limpo':cod<=2?'parcialmente nublado':cod===3?'nublado':cod===45||cod===48?'com neblina':cod>=51&&cod<=57?'com garoa':cod>=61&&cod<=67?'com chuva':cod>=80&&cod<=82?'com pancadas de chuva':cod>=95?'com trovoadas':'tempo instável';
+  const agora=Math.round(j.current.temperature_2m);
+  const max=Math.round(j.daily.temperature_2m_max[0]);
+  const min=Math.round(j.daily.temperature_2m_min[0]);
+  const chuva=j.daily.precipitation_probability_max[0];
+  falar(saudacao()+'Em Campos dos Goytacazes, agora faz '+agora+' graus, '+desc+'. Hoje a máxima é de '+max+' e a mínima de '+min+' graus. Chance de chuva de '+chuva+' por cento, senhor.');
+ }catch(e){falar('Não consegui consultar a previsão agora, senhor. Confere a internet.')}
+}
 // ---------- CONSULTA ----------
 function responder(texto){
  if(cadastro){responderCadastro(texto);return}
@@ -179,7 +194,7 @@ function responder(texto){
  if(/cadastr/.test(t)){iniciarCadastro(texto);return}
  if(/que horas|hora/.test(t)){const d=new Date();falar(saudacao()+'São '+d.getHours()+' horas e '+d.getMinutes()+' minutos, senhor.');return}
  if(/que dia|data de hoje|hoje é/.test(t)){falar(saudacao()+'Hoje é '+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+', senhor.');return}
- if(/onde estou|previs|tempo|clima/.test(t)){falar('Essa função foi retirada, senhor.');return}
+ if(/previs|clima|como (está|ta) o tempo|vai chover|temperatura/.test(t)){previsao();return}
  status('Ouvi: '+texto);
  const cands=candidatos(texto);
  const n=[...cands][0]||'';
@@ -191,8 +206,8 @@ function responder(texto){
  const fraseKaba=item.tipo==='Cofre'?'':(kaba==='sim'?'Tem fechadura Kaba.':(kaba==='não'||kaba==='nao'?'Não tem fechadura Kaba.':'Ainda não está cadastrado se tem fechadura Kaba.'));
  if(/kaba|caba/.test(t)){falar(saudacao()+item.cliente+', '+item.bairro+'. '+(fraseKaba||'Isso é cofre, não Tecban.'));return}
  const partes=[item.cliente,item.endereco,item.bairro,item.cidade,item.referencia].filter(Boolean);
- if(item.tipo==='Cofre'&&item.tipoBolsa)partes.push(item.tipoBolsa==='Saco Transparente'?'saco transparente':item.tipoBolsa.toLowerCase()+(item.corBolsa?' '+item.corBolsa.toLowerCase():''));
- falar(saudacao()+partes.join(', ')+'. '+fraseKaba);
+ const bolsa=item.tipo==='Cofre'&&item.tipoBolsa?(' Bolsa: '+item.tipoBolsa+(item.corBolsa&&item.tipoBolsa!=='Saco Transparente'?', '+item.corBolsa:'')+'.'):'';
+ falar(saudacao()+partes.join(', ')+'.'+bolsa+' '+fraseKaba);
 }
 function iniciar(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
