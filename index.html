@@ -27,7 +27,7 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 <button id="cfg">Configurações</button>
 <div id="orb"><div class="eye left"></div><div class="eye right"></div><div id="mouth"></div></div>
 <button id="listen">Escuta contínua</button>
-<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 26 - completa</div>
+<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 32 - Kaba direto</div>
 <section id="panel">
 <label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
 <label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
@@ -37,7 +37,7 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 const $=id=>document.getElementById(id);
 let dados=JSON.parse(localStorage.getItem('jarvisDados')||'[]');
 let ouvindo=false,rec=null,ultimaSaudacao='',falando=false;
-let cadastro=null; // {item:{}, passo:0, passos:[]}
+let cadastro=null,exclusao=null; // {item:{}, passo:0, passos:[]}
 $('url').value=localStorage.getItem('jarvisUrl')||'';
 $('pin').value=localStorage.getItem('jarvisPin')||'';
 $('cfg').onclick=()=>$('panel').classList.toggle('open');
@@ -48,7 +48,8 @@ function falar(t){speechSynthesis.cancel();falando=true;$('orb').classList.add('
  const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const v=vozMasculina();if(v)u.voice=v;u.rate=.98;
  u.onend=u.onerror=()=>{falando=false;$('orb').classList.remove('falando');if(ouvindo&&rec)setTimeout(()=>{try{rec.start()}catch(e){}},300)};
  speechSynthesis.speak(u)}
-function saudacao(){const h=new Date().getHours();const p=h<12?'manhã':h<18?'tarde':'noite';if(ultimaSaudacao===p)return '';ultimaSaudacao=p;return (h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+', senhor. '}
+function saudacao(){return ''}
+function abertura(){const d=new Date(),h=d.getHours(),p=h<12?'manhã':h<18?'tarde':'noite',chave=d.toDateString()+'-'+p;if(localStorage.getItem('jarvisSaudacao')===chave)return 'Estou ouvindo.';localStorage.setItem('jarvisSaudacao',chave);return (h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+', senhor. Estou ouvindo.'}
 function normalizar(x){const y={};Object.keys(x).forEach(k=>{y[k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()]=x[k]});return{numero:String(y.numero||y.numeroatm||y.atm||y.cofre||'').replace(/\D/g,''),tipo:y.tipo||'',banco:y.banco||'',cliente:y.cliente||y.nome||'',endereco:y.endereco||'',bairro:y.bairro||'',cidade:y.cidade||'',referencia:y.referencia||y.pontoreferencia||y['ponto de referencia']||'',tipoBolsa:y.tipobolsa||'',corBolsa:y.corbolsa||'',fechaduraKaba:y.fechadurakaba||y.kaba||''}}
 async function sincronizar(){
  const url=$('url').value.trim().split('?')[0],pin=$('pin').value.trim();
@@ -63,7 +64,7 @@ async function sincronizar(){
   dados=lista.map(normalizar).filter(x=>x.numero);
   localStorage.setItem('jarvisDados',JSON.stringify(dados));
   status(dados.length?dados.length+' cadastros sincronizados.':'Resposta da planilha: '+String(window._resp||'vazia').slice(0,220));
-  falar('Planilha sincronizada, senhor. '+dados.length+' cadastros.');
+  falar('Planilha sincronizada. '+dados.length+' cadastros.');
  }catch(e){status('Erro ao chamar a planilha: '+e.message)}
 }
 $('save').onclick=sincronizar;
@@ -95,7 +96,7 @@ function numeroEmBlocos(num){const s=String(num);if(s.length<=3)return ate999(+s
 // ---------- CADASTRO POR VOZ ----------
 function passosCadastro(tipo){
  const p=[
-  {campo:'Cliente',pergunta:'Qual é o cliente, senhor?'},
+  {campo:'Cliente',pergunta:'Qual é o cliente?'},
   {campo:'Endereco',pergunta:'Qual é o endereço, rua e número?'},
   {campo:'Bairro',pergunta:'Qual é o bairro?'},
   {campo:'Cidade',pergunta:'Qual é a cidade? Se for Campos, fala Campos. Pra pular, fala pula.'},
@@ -110,106 +111,152 @@ function passosCadastro(tipo){
  }
  return p;
 }
+
+function normTxt(x){return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'')}
+function mesmoNumero(a,b){return String(a||'').replace(/\D/g,'').replace(/^0+/,'')===String(b||'').replace(/\D/g,'').replace(/^0+/,'')}
+function duplicado(item){return dados.find(x=>mesmoNumero(x.numero,item.Numero)||(normTxt(x.cliente)&&normTxt(x.cliente)===normTxt(item.Cliente)&&normTxt(x.endereco)&&normTxt(x.endereco)===normTxt(item.Endereco)))}
 function iniciarCadastro(texto){
  const t=texto.toLowerCase();
  const tipo=/cofre/.test(t)?'Cofre':'ATM';
  const banco=/ita[uú]/.test(t)?'Itaú':(tipo==='ATM'?'Tecban':'');
  const cands=candidatos(texto);
  const numero=[...cands].find(c=>c.length>=4)||[...cands][0]||'';
- if(!numero){falar('Qual é o número que o senhor quer cadastrar? Fala de novo, por exemplo: cadastrar Tecban, cinquenta quinhentos e cinco.');return}
- const existe=dados.find(x=>x.numero===numero);
- if(existe){status('Número '+numero+' já cadastrado: '+existe.cliente);falar('Senhor, o número '+numeroEmBlocos(numero)+' já está cadastrado, é '+existe.cliente+', '+existe.bairro+'. Não vou duplicar.');return}
+ if(!numero){falar('Qual é o número que você quer cadastrar? Fala de novo, por exemplo: cadastrar Tecban, cinquenta quinhentos e cinco.');return}
+ const existe=dados.find(x=>[...cands].some(c=>mesmoNumero(x.numero,c)));
+ if(existe){status('Número '+numero+' já cadastrado: '+existe.cliente);falar('o número '+numeroEmBlocos(numero)+' já está cadastrado, é '+existe.cliente+', '+existe.bairro+'. Não vou duplicar.');return}
  cadastro={item:{Tipo:tipo,Numero:numero,Banco:banco,Cliente:'',Segmento:'',Endereco:'',Bairro:'',Cidade:'',PontoReferencia:'',TipoBolsa:'',CorBolsa:'',Latitude:'',Longitude:'',FechaduraKaba:''},passo:0,passos:passosCadastro(tipo),confirmando:false};
  $('orb').classList.add('cadastro');
  status('Cadastrando '+(tipo==='Cofre'?'cofre ':'Tecban ')+numero);
- falar('Cadastrando '+(tipo==='Cofre'?'cofre':'Tecban')+' '+numeroEmBlocos(numero)+', senhor. '+cadastro.passos[0].pergunta+' Pra cancelar, fala cancela.');
+ falar('Cadastrando '+(tipo==='Cofre'?'cofre':'Tecban')+' '+numeroEmBlocos(numero)+'. '+cadastro.passos[0].pergunta+' Pra cancelar, fala cancela.');
+}
+
+function iniciarAtualizacao(texto){
+ const cands=candidatos(texto);
+ const item=dados.find(x=>[...cands].some(c=>mesmoNumero(x.numero,c)));
+ if(!item){falar('Não achei esse número pra atualizar. Fala assim: atualizar Tecban, e o número.');return}
+ const tipo=/cofre/i.test(item.tipo||'')?'Cofre':'ATM';
+ cadastro={modo:'atualizar',original:item,item:{Tipo:item.tipo||tipo,Numero:item.numero,Banco:item.banco||'',Cliente:item.cliente||'',Segmento:'',Endereco:item.endereco||'',Bairro:item.bairro||'',Cidade:item.cidade||'',PontoReferencia:item.referencia||'',TipoBolsa:item.tipoBolsa||'',CorBolsa:item.corBolsa||'',Latitude:'',Longitude:'',FechaduraKaba:item.fechaduraKaba||''},passo:0,passos:passosCadastro(tipo),confirmando:false};
+ $('orb').classList.add('cadastro');
+ status('Atualizando '+item.numero+' - '+item.cliente);
+ falar('Atualizando '+(tipo==='Cofre'?'cofre':'Tecban')+' '+numeroEmBlocos(item.numero)+', '+item.cliente+'. Vou perguntar campo por campo. O que estiver certo, fala pula, que eu mantenho. '+cadastro.passos[0].pergunta+' Hoje está: '+(cadastro.item[cadastro.passos[0].campo]||'vazio')+'. Pra cancelar, fala cancela.');
+}
+
+function iniciarExclusao(texto){
+ const cands=candidatos(texto);
+ const item=dados.find(x=>[...cands].some(c=>mesmoNumero(x.numero,c)));
+ if(!item){falar('Não achei esse número pra excluir. Fala assim: excluir cofre, e o número.');return}
+ exclusao=item;
+ status('Excluir '+item.numero+' - '+item.cliente+'?');
+ falar('vou excluir '+(/cofre/i.test(item.tipo||'')?'o cofre':'a Tecban')+' '+numeroEmBlocos(item.numero)+', '+item.cliente+', '+item.bairro+', '+item.cidade+'. Isso apaga da planilha. Fala sim pra excluir, ou não pra manter.');
+}
+async function confirmarExclusao(){
+ const item=exclusao;exclusao=null;
+ const url=($('url').value.trim().split('?')[0]),pin=$('pin').value.trim();
+ if(!url){falar('Falta o link do Apps Script nas configurações. Não excluí nada.');return}
+ status('Excluindo '+item.numero+' da planilha...');
+ try{
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'excluir',pin:pin,item:{Numero:item.numero}})});
+  const j=JSON.parse(await r.text());
+  if(j.ok){dados=dados.filter(x=>!mesmoNumero(x.numero,item.numero));localStorage.setItem('jarvisDados',JSON.stringify(dados));
+   status('Excluído: '+item.numero+' - '+item.cliente+' ('+dados.length+' cadastros)');
+   falar('Pronto. '+item.cliente+', número '+numeroEmBlocos(item.numero)+', excluído da planilha. Restam '+dados.length+' cadastros.');
+  }else falar('Não consegui excluir. A planilha respondeu: '+(j.erro||'erro desconhecido')+'. Nada foi apagado.');
+ }catch(e){falar('Erro ao falar com a planilha. Nada foi apagado. Confere a internet e tenta de novo.')}
 }
 function encerrarCadastro(msg){cadastro=null;$('orb').classList.remove('cadastro');if(msg)falar(msg)}
 async function salvarCadastro(){
+ let dup=duplicado(cadastro.item); if(cadastro.modo==='atualizar'&&dup&&mesmoNumero(dup.numero,cadastro.item.Numero))dup=null;
+ if(dup){status('Duplicado bloqueado: '+dup.numero+' - '+dup.cliente);encerrarCadastro('não salvei porque já existe cadastro igual: número '+numeroEmBlocos(dup.numero)+', '+dup.cliente+', '+dup.bairro+'. Não vou duplicar.');return}
  const url=($('url').value.trim().split('?')[0]),pin=$('pin').value.trim(),item=cadastro.item;
- if(!url){encerrarCadastro('Senhor, falta o link do Apps Script nas configurações. Cadastro cancelado.');return}
+ if(!url){encerrarCadastro('falta o link do Apps Script nas configurações. Cadastro cancelado.');return}
  status('Salvando na planilha...');
  try{
-  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'cadastrar',pin:pin,item:item})});
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:cadastro.modo==='atualizar'?'atualizar':'cadastrar',pin:pin,item:item})});
   const j=JSON.parse(await r.text());
   if(j.ok){
-   dados.push(normalizar(item));localStorage.setItem('jarvisDados',JSON.stringify(dados));
-   status('Cadastrado: '+item.Numero+' - '+item.Cliente+' ('+dados.length+' cadastros)');
-   encerrarCadastro('Pronto, senhor. '+(item.Tipo==='Cofre'?'Cofre':'Tecban')+' '+numeroEmBlocos(item.Numero)+', '+item.Cliente+', cadastrado e salvo na planilha.');
+   if(cadastro.modo==='atualizar'){const i=dados.findIndex(x=>mesmoNumero(x.numero,item.Numero));if(i>=0)dados[i]=normalizar(item);else dados.push(normalizar(item))}else dados.push(normalizar(item));localStorage.setItem('jarvisDados',JSON.stringify(dados));
+   status((cadastro.modo==='atualizar'?'Atualizado: ':'Cadastrado: ')+''++item.Numero+' - '+item.Cliente+' ('+dados.length+' cadastros)');
+   encerrarCadastro('Pronto. '+(item.Tipo==='Cofre'?'Cofre':'Tecban')+' '+numeroEmBlocos(item.Numero)+', '+item.Cliente+', '+(cadastro.modo==='atualizar'?'atualizado':'cadastrado')+' e salvo na planilha.');
   }else{
-   encerrarCadastro('Não consegui salvar, senhor. A planilha respondeu: '+(j.erro||'erro desconhecido')+'.');
+   encerrarCadastro('Não consegui salvar. A planilha respondeu: '+(j.erro||'erro desconhecido')+'.');
   }
- }catch(e){encerrarCadastro('Erro ao falar com a planilha, senhor. Confere a internet e tenta de novo.')}
+ }catch(e){encerrarCadastro('Erro ao falar com a planilha. Confere a internet e tenta de novo.')}
 }
 function responderCadastro(texto){
  const t=texto.toLowerCase().trim();
- if(/cancela|cancelar|para com isso|desiste/.test(t)){encerrarCadastro('Cadastro cancelado, senhor.');status('Cadastro cancelado.');return}
+ if(/cancela|cancelar|para com isso|desiste/.test(t)){encerrarCadastro('Cadastro cancelado.');status('Cadastro cancelado.');return}
  if(cadastro.confirmando){
   if(/^(sim|isso|confirma|confirmo|pode|salva|grava|correto|certo)/.test(t)){salvarCadastro();return}
-  if(/^(n[aã]o|errado|volta)/.test(t)){cadastro.confirmando=false;cadastro.passo=0;falar('Sem problema, senhor. Vamos de novo. '+cadastro.passos[0].pergunta);return}
-  falar('Fala sim pra salvar, ou não pra refazer, senhor.');return;
+  if(/^(n[aã]o|errado|volta)/.test(t)){cadastro.confirmando=false;cadastro.passo=0;falar('Sem problema. Vamos de novo. '+cadastro.passos[0].pergunta);return}
+  falar('Fala sim pra salvar, ou não pra refazer.');return;
  }
  const passo=cadastro.passos[cadastro.passo];
  let valor=texto.trim();
- if(/^(pula|pular|sem|nenhum|n[aã]o tem)$/i.test(t))valor='';
- if(passo.campo==='Cidade'&&/^campos/i.test(t))valor='Campos dos Goytacazes';
- if(passo.campo==='TipoBolsa')valor=/transparente|saco/.test(t)?'Saco Transparente':'Bolsa de Pano';
- if(passo.campo==='FechaduraKaba')valor=/^(sim|tem|positivo)/.test(t)?'Sim':(/^(n[aã]o|nao)/.test(t)?'Não':'');
- if(passo.campo==='CorBolsa'){const cor=['cinza','verde','azul','vinho','vermelha','transparente'].find(c=>t.includes(c));valor=cor?cor[0].toUpperCase()+cor.slice(1):valor}
+ const pulou=/^(pula|pular|mantem|mantém|deixa|certo|ta certo|tá certo)$/i.test(t); if(pulou)valor=cadastro.modo==='atualizar'?(cadastro.item[passo.campo]||''):''; else if(/^(sem|nenhum|n[aã]o tem)$/i.test(t))valor='';
+ if(passo.campo==='Cidade'&&!pulou&&/^campos/i.test(t))valor='Campos dos Goytacazes';
+ if(passo.campo==='TipoBolsa'&&!pulou)valor=/transparente|saco/.test(t)?'Saco Transparente':'Bolsa de Pano';
+ if(passo.campo==='FechaduraKaba'&&!pulou)valor=/^(sim|tem|positivo)/.test(t)?'Sim':(/^(n[aã]o|nao)/.test(t)?'Não':'');
+ if(passo.campo==='CorBolsa'&&!pulou){const cor=['cinza','verde','azul','vinho','vermelha','transparente'].find(c=>t.includes(c));valor=cor?cor[0].toUpperCase()+cor.slice(1):valor}
  cadastro.item[passo.campo]=valor;
  cadastro.passo++;
  if(passo.campo==='TipoBolsa'&&valor==='Saco Transparente'){cadastro.item.CorBolsa='Transparente';cadastro.passo++}
  if(cadastro.passo<cadastro.passos.length){
   status('Cadastrando '+cadastro.item.Numero+': '+(valor||'pulado'));
-  falar((valor?valor+'. ':'')+cadastro.passos[cadastro.passo].pergunta);
+  falar((valor?valor+'. ':'')+cadastro.passos[cadastro.passo].pergunta+(cadastro.modo==='atualizar'?' Hoje está: '+(cadastro.item[cadastro.passos[cadastro.passo].campo]||'vazio')+'. Fala pula pra manter.':''));
  }else{
   cadastro.confirmando=true;const i=cadastro.item;
   const resumo=[i.Cliente,i.Endereco,i.Bairro,i.Cidade,i.PontoReferencia,i.TipoBolsa,i.TipoBolsa==='Saco Transparente'?'':i.CorBolsa,i.FechaduraKaba?'fechadura Kaba: '+i.FechaduraKaba:''].filter(Boolean).join(', ');
   status('Confirmar cadastro '+i.Numero+': '+resumo);
-  falar('Confere, senhor: '+(i.Tipo==='Cofre'?'cofre':'Tecban')+' '+numeroEmBlocos(i.Numero)+', '+resumo+'. Fala sim pra salvar, ou não pra refazer.');
+  falar('Confere: '+(i.Tipo==='Cofre'?'cofre':'Tecban')+' '+numeroEmBlocos(i.Numero)+', '+resumo+'. Fala sim pra salvar, ou não pra refazer.');
  }
 }
 
 async function atualizarKaba(item,valor){
  const url=($('url').value.trim().split('?')[0]),pin=$('pin').value.trim();
- if(!url){falar('Falta o link do Apps Script nas configurações, senhor.');return}
+ if(!url){falar('Falta o link do Apps Script nas configurações.');return}
  status('Gravando Kaba do '+item.numero+'...');
  try{
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'atualizar',pin:pin,item:{Numero:item.numero,FechaduraKaba:valor}})});
   const j=JSON.parse(await r.text());
   if(j.ok){item.fechaduraKaba=valor;localStorage.setItem('jarvisDados',JSON.stringify(dados));
-   falar('Anotado, senhor. '+item.cliente+', '+item.bairro+': '+(valor==='Sim'?'tem fechadura Kaba.':'não tem fechadura Kaba.'));
-  }else falar('Não consegui gravar, senhor. A planilha respondeu: '+(j.erro||'erro desconhecido')+'.');
- }catch(e){falar('Erro ao falar com a planilha, senhor. Confere a internet e tenta de novo.')}
+   falar('Anotado. '+item.cliente+', '+item.bairro+': '+(valor==='Sim'?'tem fechadura Kaba.':'não tem fechadura Kaba.'));
+  }else falar('Não consegui gravar. A planilha respondeu: '+(j.erro||'erro desconhecido')+'.');
+ }catch(e){falar('Erro ao falar com a planilha. Confere a internet e tenta de novo.')}
 }
 
 async function previsaoTempo(){
- falar('Vou consultar a previsão, senhor.');
+ falar('Vou consultar a previsão.');
  try{
   const pos=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{timeout:8000}));
   const la=pos.coords.latitude.toFixed(3),lo=pos.coords.longitude.toFixed(3);
   const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+la+'&longitude='+lo+'&current=temperature_2m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1');
   const j=await r.json();
   const agora=Math.round(j.current.temperature_2m),max=Math.round(j.daily.temperature_2m_max[0]),min=Math.round(j.daily.temperature_2m_min[0]),chuva=j.daily.precipitation_probability_max[0];
-  falar(saudacao()+'Agora faz '+agora+' graus, senhor. Hoje a máxima é '+max+', a mínima '+min+', e a chance de chuva é de '+chuva+' por cento.');
- }catch(e){falar('Não consegui pegar sua localização nem a previsão, senhor. Confere se a localização do telefone está ligada.')}
+  falar(saudacao()+'Agora faz '+agora+' graus. Hoje a máxima é '+max+', a mínima '+min+', e a chance de chuva é de '+chuva+' por cento.');
+ }catch(e){falar('Não consegui pegar sua localização nem a previsão. Confere se a localização do telefone está ligada.')}
 }
 // ---------- CONSULTA ----------
 function responder(texto){
+ if(exclusao){const tt=texto.toLowerCase().trim();
+  if(/^(sim|isso|confirma|confirmo|pode|exclui|apaga|remove)/.test(tt)){confirmarExclusao();return}
+  if(/^(n[aã]o|cancela|mantem|mantém|deixa)/.test(tt)){const it=exclusao;exclusao=null;status('Exclusão cancelada: '+it.numero);falar('Beleza. Mantive '+it.cliente+', número '+numeroEmBlocos(it.numero)+'. Nada foi apagado.');return}
+  falar('Fala sim pra excluir, ou não pra manter.');return}
  if(cadastro){responderCadastro(texto);return}
  const t=texto.toLowerCase();
+ if(/exclu|apaga|remov|retira/.test(t)){iniciarExclusao(texto);return}
+ if(/atualiz|corrig|alter|modific/.test(t)){iniciarAtualizacao(texto);return}
  if(/cadastr/.test(t)){iniciarCadastro(texto);return}
- if(/que horas|hora/.test(t)){const d=new Date();falar(saudacao()+'São '+d.getHours()+' horas e '+d.getMinutes()+' minutos, senhor.');return}
- if(/que dia|data de hoje|hoje é/.test(t)){falar(saudacao()+'Hoje é '+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+', senhor.');return}
+ if(/que horas|hora/.test(t)){const d=new Date();falar(saudacao()+'São '+d.getHours()+' horas e '+d.getMinutes()+' minutos.');return}
+ if(/que dia|data de hoje|hoje é/.test(t)){falar(saudacao()+'Hoje é '+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'.');return}
  if(/onde estou|previs|tempo|clima/.test(t)){previsaoTempo();return}
 
  if(/quant/.test(t)){
   const cofres=dados.filter(x=>/cofre/i.test(x.tipo||'')).length;
   const tecbans=dados.filter(x=>/tecban|atm/i.test(x.tipo||'')).length;
   const semTipo=dados.length-cofres-tecbans;
-  if(/cofre/.test(t))falar(saudacao()+'Tem '+cofres+' cofres cadastrados, senhor.');
-  else if(/tecban|tecbam|atm/.test(t))falar(saudacao()+'Tem '+tecbans+' Tecbans cadastradas, senhor.'+(semTipo?' E mais '+semTipo+' cadastros sem tipo definido.':''));
-  else falar(saudacao()+'Tem '+dados.length+' cadastros no total, senhor. '+tecbans+' Tecbans e '+cofres+' cofres.');
+  if(/cofre/.test(t))falar(saudacao()+'Tem '+cofres+' cofres cadastrados.');
+  else if(/tecban|tecbam|atm/.test(t))falar(saudacao()+'Tem '+tecbans+' Tecbans cadastradas.'+(semTipo?' E mais '+semTipo+' cadastros sem tipo definido.':''));
+  else falar(saudacao()+'Tem '+dados.length+' cadastros no total. '+tecbans+' Tecbans e '+cofres+' cofres.');
   return}
  status('Ouvi: '+texto);
  const cands=candidatos(texto);
@@ -217,10 +264,10 @@ function responder(texto){
  if(!n)return;
  const item=dados.find(x=>cands.has(x.numero))||dados.find(x=>[...cands].some(c=>x.numero.endsWith(c)));
  if(item&&/(anota|marca|registra|grava)/.test(t)&&/(kaba|caba)/.test(t)){atualizarKaba(item,/n[aã]o tem|sem (kaba|caba)/.test(t)?'Não':'Sim');return}
- if(!item){falar(saudacao()+'Não achei o número '+numeroEmBlocos(n)+', senhor. Pra cadastrar, fala: cadastrar Tecban '+numeroEmBlocos(n)+'.');return}
+ if(!item){falar(saudacao()+'Não achei o número '+numeroEmBlocos(n)+'. Pra cadastrar, fala: cadastrar Tecban '+numeroEmBlocos(n)+'.');return}
  const kaba=String(item.fechaduraKaba||'').toLowerCase();
  const fraseKaba=item.tipo==='Cofre'?'':(kaba==='sim'?'Tem fechadura Kaba.':(kaba==='não'||kaba==='nao'?'Não tem fechadura Kaba.':'Ainda não está cadastrado se tem fechadura Kaba.'));
- if(/kaba|caba/.test(t)){falar(saudacao()+item.cliente+', '+item.bairro+'. '+(fraseKaba||'Isso é cofre, não Tecban.'));return}
+ if(/kaba|caba/.test(t)){falar(numeroEmBlocos(item.numero)+': '+(fraseKaba||'isso é cofre, não Tecban.'));return}
  const partes=[item.cliente,item.endereco,item.bairro,item.cidade,item.referencia].filter(Boolean);
  falar(saudacao()+partes.join(', ')+'. '+fraseKaba);
 }
@@ -237,7 +284,7 @@ $('listen').onclick=()=>{
  ouvindo=!ouvindo;
  $('orb').classList.toggle('on',ouvindo);
  $('listen').textContent=ouvindo?'Parar escuta':'Escuta contínua';
- if(ouvindo){falar(saudacao()+'Estou ouvindo, senhor.');iniciar()}
+ if(ouvindo){falar(abertura());iniciar()}
  else{if(cadastro)encerrarCadastro('');if(rec)rec.stop()}
 };
 if(dados.length)status(dados.length+' cadastros na memória.');
