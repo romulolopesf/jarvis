@@ -27,7 +27,7 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 <button id="cfg">Configurações</button>
 <div id="orb"><div class="eye left"></div><div class="eye right"></div><div id="mouth"></div></div>
 <button id="listen">Escuta contínua</button>
-<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 24 - olhos vivos</div>
+<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 26 - completa</div>
 <section id="panel">
 <label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
 <label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
@@ -182,6 +182,18 @@ async function atualizarKaba(item,valor){
   }else falar('Não consegui gravar, senhor. A planilha respondeu: '+(j.erro||'erro desconhecido')+'.');
  }catch(e){falar('Erro ao falar com a planilha, senhor. Confere a internet e tenta de novo.')}
 }
+
+async function previsaoTempo(){
+ falar('Vou consultar a previsão, senhor.');
+ try{
+  const pos=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{timeout:8000}));
+  const la=pos.coords.latitude.toFixed(3),lo=pos.coords.longitude.toFixed(3);
+  const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+la+'&longitude='+lo+'&current=temperature_2m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1');
+  const j=await r.json();
+  const agora=Math.round(j.current.temperature_2m),max=Math.round(j.daily.temperature_2m_max[0]),min=Math.round(j.daily.temperature_2m_min[0]),chuva=j.daily.precipitation_probability_max[0];
+  falar(saudacao()+'Agora faz '+agora+' graus, senhor. Hoje a máxima é '+max+', a mínima '+min+', e a chance de chuva é de '+chuva+' por cento.');
+ }catch(e){falar('Não consegui pegar sua localização nem a previsão, senhor. Confere se a localização do telefone está ligada.')}
+}
 // ---------- CONSULTA ----------
 function responder(texto){
  if(cadastro){responderCadastro(texto);return}
@@ -189,7 +201,16 @@ function responder(texto){
  if(/cadastr/.test(t)){iniciarCadastro(texto);return}
  if(/que horas|hora/.test(t)){const d=new Date();falar(saudacao()+'São '+d.getHours()+' horas e '+d.getMinutes()+' minutos, senhor.');return}
  if(/que dia|data de hoje|hoje é/.test(t)){falar(saudacao()+'Hoje é '+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+', senhor.');return}
- if(/onde estou|previs|tempo|clima/.test(t)){falar('Essa função foi retirada, senhor.');return}
+ if(/onde estou|previs|tempo|clima/.test(t)){previsaoTempo();return}
+
+ if(/quant/.test(t)){
+  const cofres=dados.filter(x=>/cofre/i.test(x.tipo||'')).length;
+  const tecbans=dados.filter(x=>/tecban|atm/i.test(x.tipo||'')).length;
+  const semTipo=dados.length-cofres-tecbans;
+  if(/cofre/.test(t))falar(saudacao()+'Tem '+cofres+' cofres cadastrados, senhor.');
+  else if(/tecban|tecbam|atm/.test(t))falar(saudacao()+'Tem '+tecbans+' Tecbans cadastradas, senhor.'+(semTipo?' E mais '+semTipo+' cadastros sem tipo definido.':''));
+  else falar(saudacao()+'Tem '+dados.length+' cadastros no total, senhor. '+tecbans+' Tecbans e '+cofres+' cofres.');
+  return}
  status('Ouvi: '+texto);
  const cands=candidatos(texto);
  const n=[...cands][0]||'';
