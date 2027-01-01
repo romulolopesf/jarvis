@@ -13,11 +13,21 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 #panel{display:none;width:min(480px,100%);background:#0f172a;border:1px solid #1e293b;border-radius:16px;padding:18px}
 #panel.open{display:block}label{display:block;margin:12px 0 5px}input{width:100%;padding:13px;border-radius:10px;border:1px solid #334155;background:#020617;color:white;font-size:16px}
 #status{font-size:15px;color:#94a3b8;text-align:center;min-height:20px;max-width:480px}
+
+#orb{position:relative}
+.eye{position:absolute;top:62px;width:34px;height:44px;border-radius:50%;background:#e0f2fe;box-shadow:0 0 18px #7dd3fc;animation:blink 4.6s infinite;transform-origin:center}
+.eye.left{left:48px}.eye.right{right:48px}
+.eye:after{content:'';position:absolute;left:calc(10px + var(--px,0px));top:calc(14px + var(--py,0px));transition:left .35s,top .35s;width:14px;height:14px;border-radius:50%;background:#082f49}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
+#mouth{position:absolute;left:50%;bottom:42px;width:64px;height:10px;transform:translateX(-50%);border-radius:999px;background:#e0f2fe;box-shadow:0 0 16px #7dd3fc;transition:height .08s}
+#orb.falando #mouth{animation:talk .28s infinite alternate}
+@keyframes talk{from{height:8px;width:54px}to{height:34px;width:72px;border-radius:50%}}
+#orb.on .eye{box-shadow:0 0 26px #bae6fd}
 </style></head><body>
 <button id="cfg">Configurações</button>
-<div id="orb"></div>
+<div id="orb"><div class="eye left"></div><div class="eye right"></div><div id="mouth"></div></div>
 <button id="listen">Escuta contínua</button>
-<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 22</div>
+<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 24 - olhos vivos</div>
 <section id="panel">
 <label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
 <label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
@@ -33,16 +43,10 @@ $('pin').value=localStorage.getItem('jarvisPin')||'';
 $('cfg').onclick=()=>$('panel').classList.toggle('open');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 function status(t){$('status').textContent=t}
-function vozMasculina(){
- const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().replace('_','-').startsWith('pt'));
- const homem=/daniel|ricardo|felipe|ant[oô]nio|jo[aã]o|jorge|paulo|carlos|fernando|male|mascul/i;
- const mulher=/maria|francisca|luciana|fernanda|camila|vit[oó]ria|female|feminin|google portugu[eê]s/i;
- return vs.find(v=>homem.test(v.name))||vs.find(v=>!mulher.test(v.name))||vs[0];
-}
-if('onvoiceschanged' in speechSynthesis)speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices();
-function falar(t){speechSynthesis.cancel();falando=true;if(rec){try{rec.stop()}catch(e){}}
- const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const v=vozMasculina();if(v)u.voice=v;u.rate=.88;u.pitch=.85;
- u.onend=u.onerror=()=>{falando=false;if(ouvindo&&rec)setTimeout(()=>{try{rec.start()}catch(e){}},300)};
+function vozMasculina(){const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('pt'));return vs.find(v=>/male|mascul|daniel|ricardo|felipe|antonio|joão|joao/i.test(v.name))||vs[0]}
+function falar(t){speechSynthesis.cancel();falando=true;$('orb').classList.add('falando');if(rec){try{rec.stop()}catch(e){}}
+ const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const v=vozMasculina();if(v)u.voice=v;u.rate=.98;
+ u.onend=u.onerror=()=>{falando=false;$('orb').classList.remove('falando');if(ouvindo&&rec)setTimeout(()=>{try{rec.start()}catch(e){}},300)};
  speechSynthesis.speak(u)}
 function saudacao(){const h=new Date().getHours();const p=h<12?'manhã':h<18?'tarde':'noite';if(ultimaSaudacao===p)return '';ultimaSaudacao=p;return (h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+', senhor. '}
 function normalizar(x){const y={};Object.keys(x).forEach(k=>{y[k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()]=x[k]});return{numero:String(y.numero||y.numeroatm||y.atm||y.cofre||'').replace(/\D/g,''),tipo:y.tipo||'',banco:y.banco||'',cliente:y.cliente||y.nome||'',endereco:y.endereco||'',bairro:y.bairro||'',cidade:y.cidade||'',referencia:y.referencia||y.pontoreferencia||y['ponto de referencia']||'',tipoBolsa:y.tipobolsa||'',corBolsa:y.corbolsa||'',fechaduraKaba:y.fechadurakaba||y.kaba||''}}
@@ -76,44 +80,12 @@ function numeroFalado(texto){
  total+=atual;
  return achou?String(total):'';
 }
-function numeroEmBlocosFalado(texto){
- const toks=texto.toLowerCase().replace(/[^a-záéíóúâêôãõç ]/g,' ').split(/\s+/).filter(p=>p&&p!=='e');
- const blocos=[];let atual=0,tem=false,ultimo=Infinity;
- for(const p of toks){
-  if(p==='mil'){atual=(atual||1)*1000;tem=true;ultimo=1000;continue}
-  const v=palavras[p];if(v===undefined)continue;
-  // comecou um bloco novo: ex. cinquenta e seis | quatrocentos...
-  if(tem&&atual>0&&atual<1000&&v>=100){blocos.push(atual);atual=0;ultimo=Infinity}
-  else if(tem&&v>=10&&ultimo<10&&atual>=10){blocos.push(atual);atual=0;ultimo=Infinity}
-  atual+=v;tem=true;ultimo=v;
- }
- if(tem)blocos.push(atual);
- if(!blocos.length)return '';
- if(blocos.length===1)return String(blocos[0]);
- return blocos.map((b,i)=>i===0?String(b):String(b).padStart(3,'0')).join('');
-}
 function candidatos(texto){
  const t=texto.toLowerCase(),toks=(t.match(/\d+/g)||[]).map(Number),c=new Set();
  if(toks.length){c.add(toks.join(''));c.add(String(toks.reduce((a,b)=>a+b,0)));
-  if(toks.length>1){c.add(String(toks[0])+String(toks.slice(1).reduce((a,b)=>a+b,0)).padStart(3,'0'));
-   c.add(String(toks.slice(0,-1).reduce((a,b)=>a+b,0))+String(toks[toks.length-1]).padStart(3,'0'));}}
- const nb=numeroEmBlocosFalado(t);if(nb)c.add(nb);
+  if(toks.length>1)c.add(String(toks[0])+String(toks.slice(1).reduce((a,b)=>a+b,0)).padStart(3,'0'));}
  const n0=numeroFalado(t);if(n0)c.add(n0);
  return c;
-}
-function semAcento(x){return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
-function distancia(a,b){const m=a.length,n=b.length;if(Math.abs(m-n)>3)return 99;let ant=Array.from({length:n+1},(_,j)=>j);
- for(let i=1;i<=m;i++){let cur=[i];for(let j=1;j<=n;j++)cur[j]=Math.min(ant[j]+1,cur[j-1]+1,ant[j-1]+(a[i-1]===b[j-1]?0:1));ant=cur}
- return ant[n]}
-function corrigirBairro(valor){
- let v=valor.replace(/^bairro\s+/i,'').trim();
- const conhecidos=[...new Set(dados.map(x=>x.bairro).filter(Boolean))];
- const nv=semAcento(v);let melhor=null,md=99;
- conhecidos.forEach(b=>{const d=distancia(nv,semAcento(b));if(d<md){md=d;melhor=b}});
- if(melhor&&(md===0||(md<=2&&nv.length>=5)))return melhor;
- const termina=conhecidos.filter(b=>semAcento(b).endsWith(' '+nv));
- if(termina.length===1)return termina[0];
- return v.replace(/\b\w/g,c=>c.toUpperCase());
 }
 const unid=['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove'];
 const dez=['','','vinte','trinta','quarenta','cinquenta','sessenta','setenta','oitenta','noventa'];
@@ -134,7 +106,7 @@ function passosCadastro(tipo){
  }
  if(tipo==='Cofre'){
   p.push({campo:'TipoBolsa',pergunta:'A bolsa é saco transparente ou bolsa de pano?'});
-  p.push({campo:'CorBolsa',pergunta:'Qual é a cor? Cinza, verde, azul, vinho ou vermelha.'});
+  p.push({campo:'CorBolsa',pergunta:'Qual é a cor da bolsa de pano? Cinza, verde, azul, vinho ou vermelha.'});
  }
  return p;
 }
@@ -142,10 +114,8 @@ function iniciarCadastro(texto){
  const t=texto.toLowerCase();
  const tipo=/cofre/.test(t)?'Cofre':'ATM';
  const banco=/ita[uú]/.test(t)?'Itaú':(tipo==='ATM'?'Tecban':'');
- const cands=[...candidatos(texto)];
- // numero de cofre/Tecban costuma ter 5 digitos: prefere esse tamanho
- const numero=cands.find(c=>c.length===5)||cands.find(c=>c.length===4||c.length===6)||cands.find(c=>c.length>=4)||cands[0]||'';
- status('Ouvi: '+texto+' -> numero '+numero);
+ const cands=candidatos(texto);
+ const numero=[...cands].find(c=>c.length>=4)||[...cands][0]||'';
  if(!numero){falar('Qual é o número que o senhor quer cadastrar? Fala de novo, por exemplo: cadastrar Tecban, cinquenta quinhentos e cinco.');return}
  const existe=dados.find(x=>x.numero===numero);
  if(existe){status('Número '+numero+' já cadastrado: '+existe.cliente);falar('Senhor, o número '+numeroEmBlocos(numero)+' já está cadastrado, é '+existe.cliente+', '+existe.bairro+'. Não vou duplicar.');return}
@@ -182,7 +152,6 @@ function responderCadastro(texto){
  const passo=cadastro.passos[cadastro.passo];
  let valor=texto.trim();
  if(/^(pula|pular|sem|nenhum|n[aã]o tem)$/i.test(t))valor='';
- if(passo.campo==='Bairro')valor=corrigirBairro(valor);
  if(passo.campo==='Cidade'&&/^campos/i.test(t))valor='Campos dos Goytacazes';
  if(passo.campo==='TipoBolsa')valor=/transparente|saco/.test(t)?'Saco Transparente':'Bolsa de Pano';
  if(passo.campo==='FechaduraKaba')valor=/^(sim|tem|positivo)/.test(t)?'Sim':(/^(n[aã]o|nao)/.test(t)?'Não':'');
@@ -192,12 +161,10 @@ function responderCadastro(texto){
  if(passo.campo==='TipoBolsa'&&valor==='Saco Transparente'){cadastro.item.CorBolsa='Transparente';cadastro.passo++}
  if(cadastro.passo<cadastro.passos.length){
   status('Cadastrando '+cadastro.item.Numero+': '+(valor||'pulado'));
-  const eco=(passo.campo==='TipoBolsa'||passo.campo==='CorBolsa')?'':(valor?valor+'. ':'');
-  falar(eco+cadastro.passos[cadastro.passo].pergunta);
+  falar((valor?valor+'. ':'')+cadastro.passos[cadastro.passo].pergunta);
  }else{
   cadastro.confirmando=true;const i=cadastro.item;
-  const bolsa=i.TipoBolsa==='Saco Transparente'?'saco transparente':(i.TipoBolsa?'bolsa '+(i.CorBolsa||'').toLowerCase():'');
-  const resumo=[i.Cliente,i.Endereco,i.Bairro,i.Cidade,i.PontoReferencia,bolsa,i.FechaduraKaba?'fechadura Kaba: '+i.FechaduraKaba:''].filter(Boolean).join(', ');
+  const resumo=[i.Cliente,i.Endereco,i.Bairro,i.Cidade,i.PontoReferencia,i.TipoBolsa,i.TipoBolsa==='Saco Transparente'?'':i.CorBolsa,i.FechaduraKaba?'fechadura Kaba: '+i.FechaduraKaba:''].filter(Boolean).join(', ');
   status('Confirmar cadastro '+i.Numero+': '+resumo);
   falar('Confere, senhor: '+(i.Tipo==='Cofre'?'cofre':'Tecban')+' '+numeroEmBlocos(i.Numero)+', '+resumo+'. Fala sim pra salvar, ou não pra refazer.');
  }
@@ -215,41 +182,17 @@ async function atualizarKaba(item,valor){
   }else falar('Não consegui gravar, senhor. A planilha respondeu: '+(j.erro||'erro desconhecido')+'.');
  }catch(e){falar('Erro ao falar com a planilha, senhor. Confere a internet e tenta de novo.')}
 }
-
-async function previsao(){
- status('Consultando a previsão de Campos dos Goytacazes...');
- try{
-  const url='https://api.open-meteo.com/v1/forecast?latitude=-21.7545&longitude=-41.3244&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSao_Paulo&forecast_days=1';
-  const j=await (await fetch(url)).json();
-  const cod=j.current.weather_code;
-  const desc=cod===0?'céu limpo':cod<=2?'parcialmente nublado':cod===3?'nublado':cod===45||cod===48?'com neblina':cod>=51&&cod<=57?'com garoa':cod>=61&&cod<=67?'com chuva':cod>=80&&cod<=82?'com pancadas de chuva':cod>=95?'com trovoadas':'tempo instável';
-  const agora=Math.round(j.current.temperature_2m);
-  const max=Math.round(j.daily.temperature_2m_max[0]);
-  const min=Math.round(j.daily.temperature_2m_min[0]);
-  const chuva=j.daily.precipitation_probability_max[0];
-  falar(saudacao()+'Em Campos dos Goytacazes, agora faz '+agora+' graus, '+desc+'. Hoje a máxima é de '+max+' e a mínima de '+min+' graus. Chance de chuva de '+chuva+' por cento, senhor.');
- }catch(e){falar('Não consegui consultar a previsão agora, senhor. Confere a internet.')}
-}
 // ---------- CONSULTA ----------
 function responder(texto){
  if(cadastro){responderCadastro(texto);return}
  const t=texto.toLowerCase();
- if(/quantos|quantas|total de/.test(t)&&/tecban|tecbam|atm|cofr|cadastr/.test(t)){
-  const cofres=dados.filter(x=>/cofre/i.test(x.tipo||'')).length;
-  const tecbans=dados.length-cofres;
-  if(/cofr/.test(t)&&!/tecban|tecbam|atm/.test(t))falar(saudacao()+'São '+cofres+' cofres cadastrados, senhor.');
-  else if(/tecban|tecbam|atm/.test(t)&&!/cofr/.test(t))falar(saudacao()+'São '+tecbans+' Tecbans cadastrados, senhor.');
-  else falar(saudacao()+'São '+dados.length+' cadastros no total, senhor. '+tecbans+' Tecbans e '+cofres+' cofres.');
-  status('Ouvi: '+texto+' | '+dados.length+' cadastros: '+tecbans+' Tecbans, '+cofres+' cofres');
-  return}
  if(/cadastr/.test(t)){iniciarCadastro(texto);return}
  if(/que horas|hora/.test(t)){const d=new Date();falar(saudacao()+'São '+d.getHours()+' horas e '+d.getMinutes()+' minutos, senhor.');return}
  if(/que dia|data de hoje|hoje é/.test(t)){falar(saudacao()+'Hoje é '+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+', senhor.');return}
- if(/previs|clima|como (está|ta) o tempo|vai chover|temperatura/.test(t)){previsao();return}
+ if(/onde estou|previs|tempo|clima/.test(t)){falar('Essa função foi retirada, senhor.');return}
  status('Ouvi: '+texto);
  const cands=candidatos(texto);
- const lista=[...cands];
- const n=lista.find(c=>c.length===5)||lista[0]||'';
+ const n=[...cands][0]||'';
  if(!n)return;
  const item=dados.find(x=>cands.has(x.numero))||dados.find(x=>[...cands].some(c=>x.numero.endsWith(c)));
  if(item&&/(anota|marca|registra|grava)/.test(t)&&/(kaba|caba)/.test(t)){atualizarKaba(item,/n[aã]o tem|sem (kaba|caba)/.test(t)?'Não':'Sim');return}
@@ -258,23 +201,13 @@ function responder(texto){
  const fraseKaba=item.tipo==='Cofre'?'':(kaba==='sim'?'Tem fechadura Kaba.':(kaba==='não'||kaba==='nao'?'Não tem fechadura Kaba.':'Ainda não está cadastrado se tem fechadura Kaba.'));
  if(/kaba|caba/.test(t)){falar(saudacao()+item.cliente+', '+item.bairro+'. '+(fraseKaba||'Isso é cofre, não Tecban.'));return}
  const partes=[item.cliente,item.endereco,item.bairro,item.cidade,item.referencia].filter(Boolean);
- const bolsa=item.tipo==='Cofre'&&item.tipoBolsa?(' '+(item.tipoBolsa==='Saco Transparente'?'Saco transparente':'Bolsa '+(item.corBolsa||'').toLowerCase())+'.'):'';
- falar(saudacao()+partes.join(', ')+'.'+bolsa+' '+fraseKaba);
+ falar(saudacao()+partes.join(', ')+'. '+fraseKaba);
 }
 function iniciar(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){status('Este navegador não tem reconhecimento de voz. Use o Chrome.');return}
- rec=new SR();rec.lang='pt-BR';rec.continuous=true;rec.interimResults=false;rec.maxAlternatives=5;
- rec.onresult=e=>{if(falando)return;const r=e.results[e.results.length-1];if(!r.isFinal)return;
-  const alts=[];for(let i=0;i<r.length;i++)alts.push(r[i].transcript);
-  let escolhida=alts[0];
-  const comTipo=alts.find(a=>/cofr|tecban|tecbam/i.test(a));
-  if(comTipo)escolhida=comTipo;
-  for(const a of alts){const c=candidatos(a);
-   if(comTipo)break;
-   if(dados.some(x=>c.has(x.numero))||/quantos|previs|clima|cadastr|que horas|que dia|kaba|caba/i.test(a)){escolhida=a;break}
-   if(cadastro&&cadastro.passos[cadastro.passo]&&cadastro.passos[cadastro.passo].campo==='Bairro'&&dados.some(x=>x.bairro&&semAcento(x.bairro)===semAcento(a.replace(/^bairro\s+/i,'')))){escolhida=a;break}}
-  if(!/não achei|estou ouvindo|bom dia|boa tarde|boa noite/i.test(escolhida))responder(escolhida)};
+ rec=new SR();rec.lang='pt-BR';rec.continuous=true;rec.interimResults=false;
+ rec.onresult=e=>{if(falando)return;const r=e.results[e.results.length-1];if(r.isFinal&&!/não achei|estou ouvindo|bom dia|boa tarde|boa noite/i.test(r[0].transcript))responder(r[0].transcript)};
  rec.onend=()=>{if(ouvindo&&!falando)setTimeout(()=>{try{rec.start()}catch(e){}},400)};
  rec.onerror=e=>{if(e.error==='not-allowed')status('Permita o microfone para o Jarvis ouvir.')};
  try{rec.start()}catch(e){}
@@ -283,9 +216,12 @@ $('listen').onclick=()=>{
  ouvindo=!ouvindo;
  $('orb').classList.toggle('on',ouvindo);
  $('listen').textContent=ouvindo?'Parar escuta':'Escuta contínua';
- if(ouvindo){falar(saudacao()+'Estou ouvindo.');iniciar()}
+ if(ouvindo){falar(saudacao()+'Estou ouvindo, senhor.');iniciar()}
  else{if(cadastro)encerrarCadastro('');if(rec)rec.stop()}
 };
 if(dados.length)status(dados.length+' cadastros na memória.');
 speechSynthesis.getVoices();
+
+function olhar(){const x=Math.round(Math.random()*14-7),y=Math.round(Math.random()*10-5);document.documentElement.style.setProperty('--px',x+'px');document.documentElement.style.setProperty('--py',y+'px');setTimeout(olhar,1400+Math.random()*2200)}
+olhar();
 </script></body></html>
