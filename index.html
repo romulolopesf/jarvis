@@ -27,7 +27,7 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 <button id="cfg">Configurações</button>
 <div id="orb"><div class="eye left"></div><div class="eye right"></div><div id="mouth"></div></div>
 <button id="listen">Escuta contínua</button>
-<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 32 - Kaba direto</div>
+<div id="status"></div><div style="color:#38bdf8;font-size:16px">versão 33 - botões protegidos</div>
 <section id="panel">
 <label>Link do Apps Script</label><input id="url" placeholder="Cole o link que termina em /exec">
 <label>PIN</label><input id="pin" inputmode="numeric" placeholder="Seu PIN">
@@ -35,13 +35,13 @@ button{border:0;border-radius:999px;padding:16px 30px;font-size:18px;font-weight
 </section>
 <script>
 const $=id=>document.getElementById(id);
-let dados=JSON.parse(localStorage.getItem('jarvisDados')||'[]');
+let dados=[];try{dados=JSON.parse(localStorage.getItem('jarvisDados')||'[]')}catch(e){dados=[];localStorage.removeItem('jarvisDados')}
 let ouvindo=false,rec=null,ultimaSaudacao='',falando=false;
 let cadastro=null,exclusao=null; // {item:{}, passo:0, passos:[]}
 $('url').value=localStorage.getItem('jarvisUrl')||'';
 $('pin').value=localStorage.getItem('jarvisPin')||'';
 $('cfg').onclick=()=>$('panel').classList.toggle('open');
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{})} if(window.caches)caches.keys().then(ks=>ks.forEach(k=>caches.delete(k))).catch(()=>{});
 function status(t){$('status').textContent=t}
 function vozMasculina(){const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('pt'));return vs.find(v=>/male|mascul|daniel|ricardo|felipe|antonio|joão|joao/i.test(v.name))||vs[0]}
 function falar(t){speechSynthesis.cancel();falando=true;$('orb').classList.add('falando');if(rec){try{rec.stop()}catch(e){}}
